@@ -1,0 +1,533 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connectivity check document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 40 && slug.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email is string && (
+          request.auth.token.email.lower() == 'kekuwi0910@gmail.com' ||
+          request.auth.token.email.lower() == 'ilyassualam455@gmail.com'
+        )) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidCouponCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 24 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    // --- Validation Blueprints (Pillar 2) ---
+    function isValidCategory(data) {
+      return data.keys().hasAll([
+        'id', 'label', 'sortOrder', 'isActive', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'label', 'sortOrder', 'isActive', 'isDefault', 'updatedAt'
+      ]) &&
+      isValidSlug(data.id) &&
+      data.label is string && data.label.size() >= 2 && data.label.size() <= 40 &&
+      data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 500 &&
+      data.isActive is bool &&
+      (!('isDefault' in data) || data.isDefault is bool) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidEquipment(data) {
+      return data.keys().hasAll([
+        'id', 'title', 'brand', 'category', 'sku', 'dailyRate', 'totalUnits',
+        'summary', 'imageKey', 'isActive', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'title', 'brand', 'category', 'sku', 'dailyRate', 'totalUnits',
+        'summary', 'specsSummary', 'mountOrOutput', 'imageKey', 'unitType', 'bundleItems',
+        'components', 'isActive', 'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+      data.brand is string && data.brand.size() >= 2 && data.brand.size() <= 60 &&
+      isValidSlug(data.category) &&
+      data.sku is string && data.sku.size() >= 2 && data.sku.size() <= 40 &&
+      data.dailyRate is number && data.dailyRate > 0 && data.dailyRate <= 500000000 &&
+      data.totalUnits is number && data.totalUnits >= 0 && data.totalUnits <= 50 &&
+      (!('unitType' in data) || data.unitType in ['pcs', 'day', 'set']) &&
+      (!('bundleItems' in data) || (
+        data.bundleItems is list &&
+        data.bundleItems.size() >= 1 &&
+        data.bundleItems.size() <= 12 &&
+        data.bundleItems[0] is map &&
+        data.bundleItems[0].keys().hasAll(['equipmentId', 'quantity']) &&
+        data.bundleItems[0].keys().hasOnly(['equipmentId', 'quantity']) &&
+        isValidId(data.bundleItems[0].equipmentId) &&
+        data.bundleItems[0].quantity is number &&
+        data.bundleItems[0].quantity >= 1 &&
+        data.bundleItems[0].quantity <= 50
+      )) &&
+      (!('components' in data) || (
+        data.components is list &&
+        data.components.size() >= 1 &&
+        data.components.size() <= 20 &&
+        data.components[0] is map &&
+        data.components[0].keys().hasAll(['label', 'quantity']) &&
+        data.components[0].keys().hasOnly(['label', 'quantity']) &&
+        data.components[0].label is string &&
+        data.components[0].label.size() >= 1 &&
+        data.components[0].label.size() <= 80 &&
+        data.components[0].quantity is number &&
+        data.components[0].quantity >= 1 &&
+        data.components[0].quantity <= 50
+      )) &&
+      data.summary is string && data.summary.size() >= 4 && data.summary.size() <= 300 &&
+      (!('specsSummary' in data) || (data.specsSummary is string && data.specsSummary.size() <= 200)) &&
+      (!('mountOrOutput' in data) || (data.mountOrOutput is string && data.mountOrOutput.size() <= 80)) &&
+      data.imageKey is string &&
+      data.imageKey.size() >= 2 &&
+      data.imageKey.size() <= 65536 &&
+      (
+        (data.imageKey.size() <= 120 && data.imageKey.matches('^[a-zA-Z0-9_\\-]+$')) ||
+        (data.imageKey.size() <= 2048 && data.imageKey.matches('^https?://[^\\s]+$')) ||
+        (data.imageKey.size() <= 500 && data.imageKey.matches('^/[^/][a-zA-Z0-9_\\-./]*$')) ||
+        data.imageKey.matches('^data:image/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$')
+      ) &&
+      data.isActive is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAvailabilityBlock(data) {
+      return data.keys().hasAll([
+        'bookingId', 'equipmentId', 'ownerId', 'startDate', 'endDate',
+        'quantity', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'bookingId', 'equipmentId', 'ownerId', 'startDate', 'endDate',
+        'selectedDates', 'quantity', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.bookingId) &&
+      isValidId(data.equipmentId) &&
+      isValidId(data.ownerId) &&
+      isValidDateStr(data.startDate) &&
+      isValidDateStr(data.endDate) &&
+      data.startDate <= data.endDate &&
+      (!('selectedDates' in data) || (
+        data.selectedDates is list &&
+        data.selectedDates.size() >= 1 &&
+        data.selectedDates.size() <= 60 &&
+        isValidDateStr(data.selectedDates[0])
+      )) &&
+      data.quantity is number && data.quantity >= 1 && data.quantity <= 50 &&
+      data.status in ['confirmed', 'checked_out', 'cancelled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidParentBookingAfter(bkDoc, blockData) {
+      return bkDoc.data.userId == request.auth.uid &&
+        bkDoc.data.status == 'confirmed' &&
+        bkDoc.data.startDate == blockData.startDate &&
+        bkDoc.data.endDate == blockData.endDate;
+    }
+
+    function isValidPhaseChecklist(cl) {
+      return cl is map &&
+        cl.keys().hasAll(['items']) &&
+        cl.keys().hasOnly(['items', 'notes', 'completedAtIso', 'updatedBy']) &&
+        cl.items is list &&
+        cl.items.size() >= 1 &&
+        cl.items.size() <= 50 &&
+        cl.items[0] is map &&
+        cl.items[0].keys().hasAll(['key', 'label', 'checked']) &&
+        cl.items[0].keys().hasOnly(['key', 'label', 'checked', 'note']) &&
+        cl.items[0].key is string && cl.items[0].key.size() >= 1 && cl.items[0].key.size() <= 120 &&
+        cl.items[0].label is string && cl.items[0].label.size() >= 1 && cl.items[0].label.size() <= 160 &&
+        cl.items[0].checked is bool &&
+        (!('note' in cl.items[0]) || (cl.items[0].note is string && cl.items[0].note.size() <= 160)) &&
+        (!('notes' in cl) || (cl.notes is string && cl.notes.size() <= 400)) &&
+        (!('completedAtIso' in cl) || (cl.completedAtIso is string && cl.completedAtIso.size() <= 40)) &&
+        (!('updatedBy' in cl) || (cl.updatedBy is string && cl.updatedBy.size() <= 120));
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+        'userId', 'productionTitle', 'contactName', 'contactEmail',
+        'startDate', 'endDate', 'billableDays', 'totalAmount', 'itemsSummary',
+        'lineItems', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'productionTitle', 'contactName', 'contactEmail', 'contactPhone',
+        'fulfillmentMethod', 'pickupWindow',
+        'deliveryAddress', 'deliveryLat', 'deliveryLng', 'deliveryDistanceKm',
+        'deliveryFee', 'deliveryNotes',
+        'returnMethod', 'returnWindow', 'returnAddress', 'returnLat', 'returnLng', 'returnDistanceKm',
+        'returnFee', 'returnNotes', 'termsAccepted',
+        'paymentMethod', 'startDate', 'endDate', 'selectedDates', 'billableDays',
+        'subtotalAmount', 'discountAmount', 'couponCode', 'totalAmount', 'itemsSummary',
+        'lineItems', 'status', 'pickupChecklist', 'returnChecklist', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.productionTitle is string && data.productionTitle.size() >= 2 && data.productionTitle.size() <= 120 &&
+      data.contactName is string && data.contactName.size() >= 2 && data.contactName.size() <= 100 &&
+      data.contactEmail is string && data.contactEmail.size() >= 5 && data.contactEmail.size() <= 160 &&
+      (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() >= 8 && data.contactPhone.size() <= 25)) &&
+      (!('fulfillmentMethod' in data) || data.fulfillmentMethod in ['pickup', 'delivery']) &&
+      (!('pickupWindow' in data) || (
+        data.pickupWindow is string && (
+          data.pickupWindow in ['morning_0800', 'midday_1200', 'afternoon_1600'] ||
+          data.pickupWindow.matches('^(0[5-9]|1[0-9]|2[01]):00$')
+        )
+      )) &&
+      (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() >= 4 && data.deliveryAddress.size() <= 240)) &&
+      (!('deliveryLat' in data) || (data.deliveryLat is number && data.deliveryLat >= -90 && data.deliveryLat <= 90)) &&
+      (!('deliveryLng' in data) || (data.deliveryLng is number && data.deliveryLng >= -180 && data.deliveryLng <= 180)) &&
+      (!('deliveryDistanceKm' in data) || (data.deliveryDistanceKm is number && data.deliveryDistanceKm >= 0 && data.deliveryDistanceKm <= 150)) &&
+      (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000000)) &&
+      (!('deliveryNotes' in data) || (data.deliveryNotes is string && data.deliveryNotes.size() <= 200)) &&
+      (!('fulfillmentMethod' in data) || data.fulfillmentMethod != 'delivery' || (
+        ('deliveryAddress' in data) &&
+        ('deliveryLat' in data) &&
+        ('deliveryLng' in data) &&
+        ('deliveryDistanceKm' in data) &&
+        ('deliveryFee' in data)
+      )) &&
+      (!('returnMethod' in data) || data.returnMethod in ['drop_off', 'pickup']) &&
+      (!('returnWindow' in data) || (
+        data.returnWindow is string &&
+        data.returnWindow.matches('^(0[6-9]|1[0-9]|2[0-4]|00):00$')
+      )) &&
+      (!('returnAddress' in data) || (data.returnAddress is string && data.returnAddress.size() >= 4 && data.returnAddress.size() <= 240)) &&
+      (!('returnLat' in data) || (data.returnLat is number && data.returnLat >= -90 && data.returnLat <= 90)) &&
+      (!('returnLng' in data) || (data.returnLng is number && data.returnLng >= -180 && data.returnLng <= 180)) &&
+      (!('returnDistanceKm' in data) || (data.returnDistanceKm is number && data.returnDistanceKm >= 0 && data.returnDistanceKm <= 150)) &&
+      (!('returnFee' in data) || (data.returnFee is number && data.returnFee >= 0 && data.returnFee <= 50000000)) &&
+      (!('returnNotes' in data) || (data.returnNotes is string && data.returnNotes.size() <= 200)) &&
+      (!('returnMethod' in data) || data.returnMethod != 'pickup' || (
+        ('returnAddress' in data) &&
+        ('returnLat' in data) &&
+        ('returnLng' in data) &&
+        ('returnDistanceKm' in data) &&
+        ('returnFee' in data)
+      )) &&
+      (!('termsAccepted' in data) || data.termsAccepted is bool) &&
+      (!('paymentMethod' in data) || data.paymentMethod in ['bank_transfer', 'qris']) &&
+      isValidDateStr(data.startDate) &&
+      isValidDateStr(data.endDate) &&
+      data.startDate <= data.endDate &&
+      (!('selectedDates' in data) || (
+        data.selectedDates is list &&
+        data.selectedDates.size() >= 1 &&
+        data.selectedDates.size() <= 60 &&
+        isValidDateStr(data.selectedDates[0])
+      )) &&
+      data.billableDays is number && data.billableDays >= 1 && data.billableDays <= 90 &&
+      (!('subtotalAmount' in data) || (data.subtotalAmount is number && data.subtotalAmount > 0 && data.subtotalAmount <= 10000000000)) &&
+      (!('discountAmount' in data) || (data.discountAmount is number && data.discountAmount >= 0 && data.discountAmount <= 10000000000)) &&
+      (!('couponCode' in data) || isValidCouponCode(data.couponCode)) &&
+      data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 10000000000 &&
+      data.itemsSummary is string && data.itemsSummary.size() >= 2 && data.itemsSummary.size() <= 400 &&
+      data.lineItems is list && data.lineItems.size() >= 1 && data.lineItems.size() <= 10 &&
+      data.lineItems[0] is map &&
+      data.lineItems[0].keys().hasAll(['equipmentId', 'title', 'quantity', 'dailyRate']) &&
+      data.lineItems[0].keys().hasOnly(['equipmentId', 'title', 'quantity', 'dailyRate', 'unitType']) &&
+      isValidId(data.lineItems[0].equipmentId) &&
+      data.lineItems[0].title is string && data.lineItems[0].title.size() >= 1 && data.lineItems[0].title.size() <= 120 &&
+      data.lineItems[0].quantity is number && data.lineItems[0].quantity >= 1 && data.lineItems[0].quantity <= 50 &&
+      data.lineItems[0].dailyRate is number && data.lineItems[0].dailyRate > 0 && data.lineItems[0].dailyRate <= 500000000 &&
+      (!('unitType' in data.lineItems[0]) || data.lineItems[0].unitType in ['pcs', 'day', 'set']) &&
+      data.status in ['confirmed', 'checked_out', 'returned', 'cancelled'] &&
+      (!('pickupChecklist' in data) || isValidPhaseChecklist(data.pickupChecklist)) &&
+      (!('returnChecklist' in data) || isValidPhaseChecklist(data.returnChecklist)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll([
+        'id', 'code', 'title', 'discountType', 'discountValue',
+        'minOrderAmount', 'usageLimit', 'usedCount', 'isActive', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'code', 'title', 'discountType', 'discountValue', 'maxDiscountAmount',
+        'minOrderAmount', 'usageLimit', 'usedCount', 'validFrom', 'validUntil',
+        'isActive', 'notes', 'updatedAt'
+      ]) &&
+      isValidCouponCode(data.id) &&
+      isValidCouponCode(data.code) &&
+      data.id == data.code &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 80 &&
+      data.discountType in ['percent', 'fixed'] &&
+      data.discountValue is number &&
+      (
+        (data.discountType == 'percent' && data.discountValue >= 1 && data.discountValue <= 90) ||
+        (data.discountType == 'fixed' && data.discountValue >= 1000 && data.discountValue <= 100000000)
+      ) &&
+      (!('maxDiscountAmount' in data) || (data.maxDiscountAmount is number && data.maxDiscountAmount >= 0 && data.maxDiscountAmount <= 100000000)) &&
+      data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 500000000 &&
+      data.usageLimit is number && data.usageLimit >= 0 && data.usageLimit <= 10000 &&
+      data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 100000 &&
+      (!('validFrom' in data) || isValidDateStr(data.validFrom)) &&
+      (!('validUntil' in data) || isValidDateStr(data.validUntil)) &&
+      data.isActive is bool &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 200)) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+        'id', 'houseName', 'address', 'operatingHours', 'supportEmail',
+        'holdDurationMinutes', 'maxRentalDays', 'coiNotice', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'houseName', 'address', 'operatingHours', 'supportEmail',
+        'holdDurationMinutes', 'maxRentalDays', 'coiNotice', 'updatedAt'
+      ]) &&
+      data.id == 'store_config' &&
+      data.houseName is string && data.houseName.size() >= 2 && data.houseName.size() <= 80 &&
+      data.address is string && data.address.size() >= 2 && data.address.size() <= 160 &&
+      data.operatingHours is string && data.operatingHours.size() >= 2 && data.operatingHours.size() <= 120 &&
+      data.supportEmail is string && data.supportEmail.size() >= 5 && data.supportEmail.size() <= 160 &&
+      data.holdDurationMinutes is number && data.holdDurationMinutes >= 5 && data.holdDurationMinutes <= 60 &&
+      data.maxRentalDays is number && data.maxRentalDays >= 1 && data.maxRentalDays <= 90 &&
+      data.coiNotice is string && data.coiNotice.size() >= 2 && data.coiNotice.size() <= 300 &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidSlug(categoryId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidSlug(categoryId) &&
+        isValidCategory(incoming()) &&
+        incoming().id == categoryId &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidSlug(categoryId) &&
+        isValidCategory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'sortOrder', 'isActive', 'isDefault', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidSlug(categoryId);
+    }
+
+    match /equipment/{equipmentId} {
+      allow get: if isValidId(equipmentId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(equipmentId) &&
+        isValidEquipment(incoming()) &&
+        incoming().id == equipmentId &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(equipmentId) &&
+        isValidEquipment(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'brand', 'category', 'sku', 'dailyRate', 'totalUnits',
+          'summary', 'specsSummary', 'mountOrOutput', 'imageKey', 'unitType', 'bundleItems',
+          'components', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(equipmentId);
+    }
+
+    match /availability_blocks/{blockId} {
+      allow get: if isValidId(blockId) && (
+        existing().status in ['confirmed', 'checked_out'] ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.status in ['confirmed', 'checked_out'] ||
+        (isSignedIn() && resource.data.ownerId == request.auth.uid) ||
+        isAdmin();
+      allow create: if isVerified() &&
+        isValidId(blockId) &&
+        isValidAvailabilityBlock(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'confirmed' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isValidParentBookingAfter(
+          getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)),
+          incoming()
+        );
+      allow update: if isVerified() &&
+        isValidId(blockId) &&
+        isValidAvailabilityBlock(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().equipmentId == existing().equipmentId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status == 'confirmed' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(blockId) && (
+        isAdmin() ||
+        (
+          isVerified() &&
+          existing().ownerId == request.auth.uid &&
+          existing().status in ['confirmed', 'cancelled']
+        )
+      );
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        ('contactPhone' in incoming()) &&
+        ('returnMethod' in incoming()) &&
+        incoming().returnMethod in ['drop_off', 'pickup'] &&
+        ('termsAccepted' in incoming()) &&
+        incoming().termsAccepted == true &&
+        ('fulfillmentMethod' in incoming()) &&
+        incoming().fulfillmentMethod in ['pickup', 'delivery'] &&
+        ('paymentMethod' in incoming()) &&
+        incoming().paymentMethod in ['bank_transfer', 'qris'] &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'confirmed' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (!('pickupChecklist' in incoming()) && !('returnChecklist' in incoming())) ||
+          isAdmin()
+        );
+      allow update: if isVerified() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'pickupChecklist', 'returnChecklist', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'confirmed' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(bookingId) && (
+        isAdmin() ||
+        (
+          isVerified() &&
+          existing().userId == request.auth.uid &&
+          existing().status in ['confirmed', 'cancelled']
+        )
+      );
+    }
+
+    match /coupons/{couponId} {
+      allow get: if isValidCouponCode(couponId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isAdmin() &&
+        isValidCouponCode(couponId) &&
+        isValidCoupon(incoming()) &&
+        incoming().id == couponId &&
+        incoming().code == couponId &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidCouponCode(couponId) &&
+        isValidCoupon(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().code == existing().code &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().isActive == true &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'discountType', 'discountValue', 'maxDiscountAmount',
+              'minOrderAmount', 'usageLimit', 'usedCount', 'validFrom', 'validUntil',
+              'isActive', 'notes', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidCouponCode(couponId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'store_config';
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        settingId == 'store_config' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().id == settingId &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        settingId == 'store_config' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'houseName', 'address', 'operatingHours', 'supportEmail',
+          'holdDurationMinutes', 'maxRentalDays', 'coiNotice', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

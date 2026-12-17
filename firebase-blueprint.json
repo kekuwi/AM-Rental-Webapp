@@ -1,0 +1,624 @@
+{
+  "entities": {
+    "Category": {
+      "title": "Category",
+      "description": "Equipment department category displayed in catalog filters and product metadata.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Unique lowercase category slug."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Human-readable category name."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display ordering index."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the category is active."
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether this category is the default category."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["id", "label", "sortOrder", "isActive", "updatedAt"]
+    },
+    "Equipment": {
+      "title": "Equipment",
+      "description": "Film production hardware unit catalog entry with stock count and daily rental rate.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique equipment slug identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Equipment model and name."
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Manufacturer name."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Department category slug."
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "description": "Rental house inventory SKU."
+        },
+        "dailyRate": {
+          "type": "number",
+          "description": "Daily rental rate in IDR (Indonesian Rupiah)."
+        },
+        "totalUnits": {
+          "type": "number",
+          "description": "Total physical units owned in the rental fleet."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 300,
+          "description": "Concise technical overview."
+        },
+        "specsSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional key technical specs line."
+        },
+        "mountOrOutput": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Optional primary mount, focal range, or output rating."
+        },
+        "imageKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 65536,
+          "description": "Preset artwork key, https/relative image URL, or compressed raster data URL."
+        },
+        "unitType": {
+          "type": "string",
+          "enum": ["pcs", "day", "set"],
+          "description": "Optional single-choice pricing unit ('pcs', 'day', or 'set'; defaults to 'pcs')."
+        },
+        "bundleItems": {
+          "type": "array",
+          "description": "Optional list (1 to 12) of linked standalone inventory items { equipmentId, quantity } when this catalog entry is a Package Set."
+        },
+        "components": {
+          "type": "array",
+          "description": "Optional list (1 to 20) of included accessories/parts { label, quantity } shown on booking QC checklists."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the equipment is active in the rental catalog."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "brand",
+        "category",
+        "sku",
+        "dailyRate",
+        "totalUnits",
+        "summary",
+        "imageKey",
+        "isActive",
+        "updatedAt"
+      ]
+    },
+    "AvailabilityBlock": {
+      "title": "AvailabilityBlock",
+      "description": "Anonymized inventory reservation block used for real-time date-range conflict tracking without exposing customer PII.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent booking document ID."
+        },
+        "equipmentId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referenced equipment document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the user who created the hold."
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Inclusive pickup date YYYY-MM-DD."
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Inclusive return date YYYY-MM-DD."
+        },
+        "selectedDates": {
+          "type": "array",
+          "description": "Optional sorted list of non-linear YYYY-MM-DD shoot dates (1 to 60 entries)."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Number of physical units held (1 to 50)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "checked_out", "cancelled"],
+          "description": "Current hold status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update server timestamp."
+        }
+      },
+      "required": [
+        "bookingId",
+        "equipmentId",
+        "ownerId",
+        "startDate",
+        "endDate",
+        "quantity",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Private customer reservation record containing production details and booked line items.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated user UID."
+        },
+        "productionTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Film, commercial, or shoot title."
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Producer or DP contact name."
+        },
+        "contactEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Contact email address."
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 25,
+          "description": "Contact phone or WhatsApp number."
+        },
+        "fulfillmentMethod": {
+          "type": "string",
+          "enum": ["pickup", "delivery"],
+          "description": "Handoff mode ('pickup' at Koru Rental or 'delivery' to map drop point)."
+        },
+        "pickupWindow": {
+          "type": "string",
+          "description": "Scheduled hourly delivery time window (05:00-21:00 WIB) when fulfillmentMethod is 'delivery', or legacy slot."
+        },
+        "deliveryAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240,
+          "description": "Optional drop-point address when fulfillmentMethod is 'delivery'."
+        },
+        "deliveryLat": {
+          "type": "number",
+          "description": "Optional drop-point latitude [-90, 90]."
+        },
+        "deliveryLng": {
+          "type": "number",
+          "description": "Optional drop-point longitude [-180, 180]."
+        },
+        "deliveryDistanceKm": {
+          "type": "number",
+          "description": "Optional distance in kilometers from Koru Rental Tangerang [0, 150]."
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Optional delivery fee in IDR [0, 50000000]."
+        },
+        "deliveryNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional courier/loading-dock notes."
+        },
+        "returnMethod": {
+          "type": "string",
+          "enum": ["drop_off", "pickup"],
+          "description": "Return mode ('drop_off' at Koru Rental or 'pickup' by courier from map location)."
+        },
+        "returnAddress": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 240,
+          "description": "Optional return pickup address when returnMethod is 'pickup'."
+        },
+        "returnLat": {
+          "type": "number",
+          "description": "Optional return pickup latitude [-90, 90]."
+        },
+        "returnLng": {
+          "type": "number",
+          "description": "Optional return pickup longitude [-180, 180]."
+        },
+        "returnDistanceKm": {
+          "type": "number",
+          "description": "Optional distance in kilometers for return pickup from Koru Rental [0, 150]."
+        },
+        "returnFee": {
+          "type": "number",
+          "description": "Optional return pickup fee in IDR [0, 50000000]."
+        },
+        "returnNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional return pickup notes."
+        },
+        "returnWindow": {
+          "type": "string",
+          "description": "Scheduled hourly return pickup time window (06:00-00:00 WIB) when returnMethod is 'pickup'."
+        },
+        "termsAccepted": {
+          "type": "boolean",
+          "description": "Whether the customer explicitly checked the rental Terms of Service checklist."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bank_transfer", "qris"],
+          "description": "Selected settlement payment method for checkout (Virtual Account or QRIS)."
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Inclusive pickup date YYYY-MM-DD."
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Inclusive return date YYYY-MM-DD."
+        },
+        "selectedDates": {
+          "type": "array",
+          "description": "Optional sorted list of non-linear YYYY-MM-DD shoot dates (1 to 60 entries)."
+        },
+        "billableDays": {
+          "type": "number",
+          "description": "Total billed shoot days for the reservation."
+        },
+        "subtotalAmount": {
+          "type": "number",
+          "description": "Optional pre-discount subtotal cost in IDR."
+        },
+        "discountAmount": {
+          "type": "number",
+          "description": "Optional coupon discount applied in IDR."
+        },
+        "couponCode": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Optional applied promotional coupon code."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total reservation cost in IDR (Indonesian Rupiah)."
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400,
+          "description": "Readable summary of reserved items."
+        },
+        "lineItems": {
+          "type": "array",
+          "description": "Bounded list of reserved equipment items (max 10)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "checked_out", "returned", "cancelled"],
+          "description": "Reservation lifecycle status."
+        },
+        "pickupChecklist": {
+          "type": "object",
+          "description": "Separate equipment inspection and prep-bay handoff checklist for pickup."
+        },
+        "returnChecklist": {
+          "type": "object",
+          "description": "Separate equipment inspection and check-in condition checklist for return."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "productionTitle",
+        "contactName",
+        "contactEmail",
+        "contactPhone",
+        "returnMethod",
+        "termsAccepted",
+        "startDate",
+        "endDate",
+        "billableDays",
+        "totalAmount",
+        "itemsSummary",
+        "lineItems",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon managed by rental house admins and redeemable at checkout.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Normalized uppercase coupon code identifier."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Uppercase promo code string."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Human-readable promotion title."
+        },
+        "discountType": {
+          "type": "string",
+          "enum": ["percent", "fixed"],
+          "description": "Percentage or fixed IDR discount mode."
+        },
+        "discountValue": {
+          "type": "number",
+          "description": "Percentage (1-90) or fixed IDR amount (1000-100000000)."
+        },
+        "maxDiscountAmount": {
+          "type": "number",
+          "description": "Optional maximum IDR discount cap for percentage coupons."
+        },
+        "minOrderAmount": {
+          "type": "number",
+          "description": "Minimum subtotal in IDR required to redeem the coupon."
+        },
+        "usageLimit": {
+          "type": "number",
+          "description": "Maximum total redemptions allowed (0 for unlimited)."
+        },
+        "usedCount": {
+          "type": "number",
+          "description": "Total redemptions recorded so far."
+        },
+        "validFrom": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional start date YYYY-MM-DD."
+        },
+        "validUntil": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional expiration date YYYY-MM-DD."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the coupon can be redeemed."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional admin/promo notes."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "title",
+        "discountType",
+        "discountValue",
+        "minOrderAmount",
+        "usageLimit",
+        "usedCount",
+        "isActive",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Operational rental house profile and checkout policy settings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$",
+          "description": "Fixed settings document key ('store_config')."
+        },
+        "houseName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Rental house display name."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Studio / pickup address."
+        },
+        "operatingHours": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Prep bay operating hours."
+        },
+        "supportEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "Rental desk contact email."
+        },
+        "holdDurationMinutes": {
+          "type": "number",
+          "description": "Unpaid booking hold window in minutes (5-60)."
+        },
+        "maxRentalDays": {
+          "type": "number",
+          "description": "Maximum billable shoot days allowed per reservation (1-90)."
+        },
+        "coiNotice": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300,
+          "description": "Certificate of insurance requirement text."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "houseName",
+        "address",
+        "operatingHours",
+        "supportEmail",
+        "holdDurationMinutes",
+        "maxRentalDays",
+        "coiNotice",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Active equipment department categories."
+    },
+    "/equipment/{equipmentId}": {
+      "schema": { "$ref": "#/entities/Equipment" },
+      "description": "Active cinema equipment fleet catalog."
+    },
+    "/availability_blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/AvailabilityBlock" },
+      "description": "Publicly queryable anonymized date-range inventory holds."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Private user equipment reservations with production contact PII."
+    },
+    "/coupons/{couponId}": {
+      "schema": { "$ref": "#/entities/Coupon" },
+      "description": "Promotional coupon codes redeemable during checkout."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Rental house operational settings and checkout policies."
+    }
+  }
+}

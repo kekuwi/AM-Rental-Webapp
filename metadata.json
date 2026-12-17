@@ -1,0 +1,8 @@
+{
+  "name": "Silverframe",
+  "description": "Cinema equipment rental house featuring real-time inventory availability tracking, multi-day kit pricing, and production reservations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
