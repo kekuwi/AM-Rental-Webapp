@@ -110,7 +110,7 @@ export function formatCatalogErrorMessage(
     if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
       const msg = parsed.error.trim();
       if (msg.toLowerCase().includes('missing or insufficient permissions')) {
-        return 'Akses ditolak oleh aturan Firestore. Pastikan Anda masuk dengan akun Google admin terverifikasi dan semua kolom memenuhi batas.';
+        return 'Akses ditolak oleh server. Pastikan Anda masuk dengan akun Google admin terverifikasi dan semua kolom memenuhi batas.';
       }
       return parsed.path ? `${msg} (${parsed.path})` : msg;
     }

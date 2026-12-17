@@ -448,7 +448,7 @@ export function KitDrawer({
                     {liveConfirmedBooking.source === 'cloud'
                       ? 'Tersinkron langsung ke peralatan cloud'
                       : user?.emailVerified
-                        ? 'Tersimpan lokal (penahanan & pembayaran aktif; menunggu publish firestore.rules di Firebase Console)'
+                        ? 'Tersimpan lokal (penahanan & pembayaran aktif; hubungkan Vercel Postgres untuk sinkronisasi cloud)'
                         : 'Tersimpan lokal (masuk dengan Google untuk sinkronisasi antar perangkat)'}
                   </div>
                 </div>

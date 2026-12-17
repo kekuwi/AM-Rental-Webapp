@@ -325,7 +325,7 @@ export function BookingsSection({
               Kontrol Inventaris Peralatan Rumah Sewa
             </h3>
             <p className="text-xs text-[#52545A]">
-              Sesuaikan jumlah unit fisik di Firestore. Pembaruan langsung mengalir ke semua jadwal klien aktif.
+              Sesuaikan jumlah unit fisik di database cloud. Pembaruan akan tersinkron ke semua jadwal klien aktif.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">

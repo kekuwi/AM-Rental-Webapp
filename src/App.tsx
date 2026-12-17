@@ -219,8 +219,7 @@ function RentalWorkspace() {
         canEditCatalog={store.canEditCatalog}
         usingCloudCatalog={store.usingCloudCatalog}
         useCloudCoupons={store.useCloudCoupons}
-        bookingsCloudBlocked={store.bookingsCloudBlocked}
-        rulesDeployNeeded={store.rulesDeployNeeded}
+        storageConfig={store.storageConfig}
         isSyncingCatalog={store.isSyncingCatalog}
         equipmentList={store.equipmentList}
         categoryList={store.categoryList}
@@ -237,6 +236,7 @@ function RentalWorkspace() {
         onSeedCloudCatalog={store.seedCloudCatalog}
         onSeedCloudCoupons={store.seedCloudCoupons}
         onUpsertEquipment={store.upsertEquipment}
+        onUploadEquipmentImage={store.uploadEquipmentImage}
         onToggleEquipmentActive={store.toggleEquipmentActive}
         onDeleteEquipment={store.deleteEquipment}
         onUpdateEquipmentUnits={store.updateEquipmentUnits}
@@ -418,7 +418,7 @@ function RentalWorkspace() {
               )}
               <div className="text-xs font-mono text-[#686A70]">
                 {store.usingCloudCatalog
-                  ? 'Sinkronisasi Peralatan Cloud Langsung'
+                  ? `Sinkronisasi ${store.storageConfig?.databaseProvider ?? 'Database Cloud'} Langsung`
                   : 'Jadwal Langsung · Peralatan Lokal + Demo'}
               </div>
             </div>

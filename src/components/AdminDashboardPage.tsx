@@ -84,9 +84,7 @@ import {
   validateStoreSettings,
   type CouponFormValues,
 } from '../utils/coupons';
-import { compressImageFileToDataUrl } from '../utils/imageInput';
-import firebaseConfig from '../../firebase-applet-config.json';
-import firestoreRulesText from '../../firestore.rules?raw';
+import type { StorageConfig } from '../utils/apiClient';
 import { BookingDetailModal } from './BookingDetailModal';
 import { EquipmentArtwork } from './EquipmentArtwork';
 
@@ -105,8 +103,7 @@ interface AdminDashboardPageProps {
   canEditCatalog: boolean;
   usingCloudCatalog: boolean;
   useCloudCoupons: boolean;
-  bookingsCloudBlocked?: boolean;
-  rulesDeployNeeded: boolean;
+  storageConfig: StorageConfig | null;
   isSyncingCatalog: boolean;
   equipmentList: EquipmentItem[];
   categoryList: CategoryDef[];
@@ -126,6 +123,9 @@ interface AdminDashboardPageProps {
   onSeedCloudCatalog: () => Promise<void>;
   onSeedCloudCoupons: () => Promise<void>;
   onUpsertEquipment: (item: EquipmentItem) => Promise<void>;
+  onUploadEquipmentImage: (
+    file: File,
+  ) => Promise<{ url: string; approxBytes: number; storage: 'vercel-blob' | 'inline' }>;
   onToggleEquipmentActive: (equipment: EquipmentItem, nextActive?: boolean) => Promise<void>;
   onDeleteEquipment: (equipmentId: string) => Promise<void>;
   onUpdateEquipmentUnits: (equipment: EquipmentItem, nextUnits: number) => Promise<void>;
@@ -215,8 +215,7 @@ export function AdminDashboardPage({
   isAdmin,
   usingCloudCatalog,
   useCloudCoupons,
-  bookingsCloudBlocked = false,
-  rulesDeployNeeded,
+  storageConfig,
   isSyncingCatalog,
   equipmentList,
   categoryList,
@@ -233,6 +232,7 @@ export function AdminDashboardPage({
   onSeedCloudCatalog,
   onSeedCloudCoupons,
   onUpsertEquipment,
+  onUploadEquipmentImage,
   onToggleEquipmentActive,
   onDeleteEquipment,
   onUpdateEquipmentUnits,
@@ -252,20 +252,6 @@ export function AdminDashboardPage({
   const [activeTab, setActiveTab] = useState<AdminDashboardTab>('overview');
   const [localFeedback, setLocalFeedback] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [copiedRules, setCopiedRules] = useState(false);
-
-  const handleCopyFirestoreRules = async () => {
-    try {
-      await navigator.clipboard.writeText(firestoreRulesText);
-      setCopiedRules(true);
-      setLocalFeedback(
-        `Isi firestore.rules disalin. Buka Firebase Console (${firebaseConfig.projectId}) → Firestore Database → pilih database ${firebaseConfig.firestoreDatabaseId} → tab Rules → tempel & Publish.`,
-      );
-      window.setTimeout(() => setCopiedRules(false), 3000);
-    } catch {
-      setLocalError('Gagal menyalin otomatis ke clipboard. Salin langsung dari berkas firestore.rules di workspace.');
-    }
-  };
 
   // Inventory state
   const [inventorySubTab, setInventorySubTab] = useState<'items' | 'categories'>('items');
@@ -538,16 +524,21 @@ export function AdminDashboardPage({
     setUploadingImage(true);
     setUploadError(null);
     try {
-      const { dataUrl, approxBytes } = await compressImageFileToDataUrl(file);
-      setImageDrafts((prev) => ({ ...prev, upload: dataUrl }));
-      setEquipValues((prev) => ({ ...prev, imageKey: dataUrl }));
+      const { url, approxBytes, storage } = await onUploadEquipmentImage(file);
+      setImageDrafts((prev) => ({ ...prev, upload: url }));
+      setEquipValues((prev) => ({ ...prev, imageKey: url }));
       setEquipErrors((prev) => {
         if (!prev.imageKey) return prev;
         const copy = { ...prev };
         delete copy.imageKey;
         return copy;
       });
-      setUploadMeta(`Terunggah (${Math.max(1, Math.round(approxBytes / 1024))} KB)`);
+      const sizeKb = Math.max(1, Math.round(approxBytes / 1024));
+      setUploadMeta(
+        storage === 'vercel-blob'
+          ? `Vercel Blob (${sizeKb} KB)`
+          : `Terunggah lokal (${sizeKb} KB)`,
+      );
     } catch (err) {
       setUploadError(
         err instanceof Error ? err.message : 'Gagal memproses gambar.',
@@ -1057,35 +1048,6 @@ export function AdminDashboardPage({
 
         <main className="p-4 sm:p-6 space-y-6 max-w-[1360px] w-full mx-auto">
           {/* Status & Alerts */}
-          {rulesDeployNeeded && (
-            <div className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-xl px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <span>
-                Sinkronisasi cloud untuk pesanan pengiriman, kupon, pengaturan toko, dan komponen alat memerlukan publish ulang berkas{' '}
-                <code className="font-mono font-semibold">firestore.rules</code> di Firebase Console pada project{' '}
-                <code className="font-mono font-semibold">{firebaseConfig.projectId}</code> (database{' '}
-                <code className="font-mono font-semibold">{firebaseConfig.firestoreDatabaseId}</code>). Pesanan &amp; perubahan tetap tersimpan lokal agar checkout berjalan lancar.
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyFirestoreRules()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#B45309] text-white font-medium hover:bg-[#92400E] transition-colors"
-                >
-                  {copiedRules ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedRules ? 'Tersalin' : 'Salin firestore.rules'}
-                </button>
-                {activeTab !== 'settings' && (
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('settings')}
-                    className="px-3 py-1.5 rounded-lg border border-[#F59E0B] bg-white text-[#92400E] font-medium hover:bg-[#FEF3C7] transition-colors"
-                  >
-                    Panduan
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
 
           {(actionBanner || localFeedback) && (
             <div className="bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] rounded-xl px-4 py-2.5 text-xs flex items-center justify-between gap-4">
@@ -1903,7 +1865,7 @@ export function AdminDashboardPage({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {!useCloudCoupons && !rulesDeployNeeded && usingCloudCatalog && (
+                  {!useCloudCoupons && usingCloudCatalog && (
                     <button
                       type="button"
                       disabled={isSyncingCatalog}
@@ -2585,29 +2547,39 @@ export function AdminDashboardPage({
                     </h2>
                     <div className="space-y-2.5 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="text-[#52545A]">Katalog Firestore</span>
+                        <span className="text-[#52545A]">Database Vercel Storage</span>
                         <span className="font-mono font-semibold text-[#141517]">
-                          {usingCloudCatalog ? 'Aktif (Cloud)' : 'Lokal / Belum Seed'}
+                          {storageConfig?.databaseConfigured
+                            ? `Aktif (${storageConfig.databaseProvider})`
+                            : 'Belum Terhubung'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#52545A]">Pesanan &amp; Pengiriman Cloud</span>
+                        <span className="text-[#52545A]">Katalog &amp; Inventaris</span>
                         <span className="font-mono font-semibold text-[#141517]">
-                          {bookingsCloudBlocked
-                            ? 'Perlu Deploy Rules'
+                          {usingCloudCatalog
+                            ? 'Aktif (Cloud)'
+                            : storageConfig?.databaseConfigured
+                              ? 'Siap Disinkronkan'
+                              : 'Lokal / Demo'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[#52545A]">Kupon &amp; Pengaturan</span>
+                        <span className="font-mono font-semibold text-[#141517]">
+                          {useCloudCoupons
+                            ? 'Aktif (Cloud)'
                             : usingCloudCatalog
-                              ? 'Aktif (Cloud)'
-                              : 'Lokal / Belum Seed'}
+                              ? 'Siap Disinkronkan'
+                              : 'Lokal / Demo'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#52545A]">Kupon &amp; Pengaturan Cloud</span>
+                        <span className="text-[#52545A]">Penyimpanan Gambar (Blob)</span>
                         <span className="font-mono font-semibold text-[#141517]">
-                          {rulesDeployNeeded
-                            ? 'Perlu Deploy Rules'
-                            : useCloudCoupons
-                              ? 'Aktif (Cloud)'
-                              : 'Siap Disinkronkan'}
+                          {storageConfig?.blobConfigured
+                            ? 'Aktif (Vercel Blob)'
+                            : 'Inline Lokal (Fallback)'}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
@@ -2621,49 +2593,31 @@ export function AdminDashboardPage({
                     </div>
 
                     <div
-                      className={`mt-3 rounded-lg border p-3.5 space-y-2.5 text-xs ${
-                        rulesDeployNeeded
+                      className={`mt-3 rounded-lg border p-3.5 space-y-2 text-xs ${
+                        storageConfig && !storageConfig.databaseConfigured
                           ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
                           : 'bg-[#F7F7F5] border-[#EAEAE6] text-[#374151]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#141517]">
-                          Publish Security Rules di Firebase Console
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyFirestoreRules()}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#141517] text-white font-medium hover:bg-[#2A2C30] transition-colors shrink-0"
-                        >
-                          {copiedRules ? (
-                            <Check className="w-3 h-3" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                          {copiedRules ? 'Tersalin' : 'Salin Rules'}
-                        </button>
-                      </div>
+                      <span className="block font-semibold text-[#141517]">
+                        Panduan Koneksi Vercel Storage &amp; Database
+                      </span>
                       <ol className="list-decimal pl-4 space-y-1 text-[11px] leading-relaxed">
                         <li>
-                          Buka Firebase Console project{' '}
-                          <code className="font-mono font-semibold">
-                            {firebaseConfig.projectId}
-                          </code>
-                          .
+                          Buka proyek Anda di <strong>Vercel Dashboard → Storage</strong>, lalu klik <strong>Create Database</strong>.
                         </li>
                         <li>
-                          Buka menu <strong>Build → Firestore Database</strong>, lalu pilih database{' '}
-                          <code className="font-mono font-semibold">
-                            {firebaseConfig.firestoreDatabaseId}
-                          </code>{' '}
-                          (pastikan bukan <code className="font-mono">(default)</code>).
+                          Pilih preset PostgreSQL (seperti <strong>Neon</strong>, <strong>Supabase</strong>, atau <strong>Prisma Postgres</strong>) agar variabel{' '}
+                          <code className="font-mono font-semibold">POSTGRES_URL</code> /{' '}
+                          <code className="font-mono font-semibold">DATABASE_URL</code> terpasang otomatis.
                         </li>
                         <li>
-                          Buka tab <strong>Rules</strong>, klik <strong>Salin Rules</strong> di atas, lalu tempel menggantikan aturan lama.
+                          (Opsional) Buat store <strong>Vercel Blob</strong> agar variabel{' '}
+                          <code className="font-mono font-semibold">BLOB_READ_WRITE_TOKEN</code> aktif untuk unggahan foto produk hingga 4 MB.
                         </li>
                         <li>
-                          Klik <strong>Publish</strong> agar checkout pengiriman, kupon, pengaturan, dan komponen alat langsung masuk ke Firestore.
+                          Lakukan <strong>Redeploy</strong>, lalu klik <strong>Sinkronkan Katalog ke Cloud</strong>. Skema tabel di{' '}
+                          <code className="font-mono font-semibold">db/schema.sql</code> dibuat otomatis saat permintaan pertama.
                         </li>
                       </ol>
                     </div>
@@ -2675,7 +2629,9 @@ export function AdminDashboardPage({
                         Pemeliharaan Data
                       </h2>
                       <p className="text-xs text-[#52545A]">
-                        Sinkronkan katalog bawaan ke cloud agar seluruh perangkat mendapatkan jadwal dan stok langsung.
+                        {storageConfig?.databaseConfigured
+                          ? 'Database cloud sudah terhubung. Sinkronkan katalog bawaan ke PostgreSQL agar seluruh perangkat mendapatkan jadwal dan stok langsung.'
+                          : 'Hubungkan PostgreSQL melalui Vercel Storage terlebih dahulu, lalu sinkronkan katalog ke cloud.'}
                       </p>
                       <button
                         type="button"
@@ -3215,7 +3171,11 @@ export function AdminDashboardPage({
                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D8D4] bg-white rounded-lg hover:bg-[#EFEFED]"
                     >
                       <Upload className="w-3.5 h-3.5" />
-                      {uploadingImage ? 'Mengompres...' : 'Pilih Gambar'}
+                      {uploadingImage
+                        ? storageConfig?.blobConfigured
+                          ? 'Mengunggah...'
+                          : 'Mengompres...'
+                        : 'Pilih Gambar'}
                     </button>
                     {uploadMeta && (
                       <span className="text-[11px] font-mono text-[#047857]">
