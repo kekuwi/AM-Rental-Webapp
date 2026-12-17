@@ -75,19 +75,19 @@ export function TermsModal({
         <div className="p-6 overflow-y-auto space-y-5 text-sm text-[#374151] leading-relaxed">
           <section className="space-y-1.5">
             <h3 className="font-display text-sm font-bold text-[#141517]">
-              01. Harga, Jam Sewa &amp; Biaya Telat
+              01. Harga, Jam Operasional &amp; Biaya Keterlambatan.
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              Nominal yang muncul di halaman checkout adalah harga final yang perlu dilunasi di muka lewat metode pembayaran tersedia (order yang belum dibayar ditahan otomatis selama {holdMinutes} menit sebelum dilepas kembali). Hitungan sewa per hari berlaku mulai pukul 05.00 pagi hingga 00.00 tengah malam. Kalau pengembalian terlambat, dikenakan tambahan 50% dari tarif sewa; jika lewat dari pukul 03.00 pagi, dihitung biaya tambahan 100%.
+              Seluruh nominal yang tertera pada halaman pembayaran (checkout) merupakan harga final yang wajib dilunasi di muka melalui metode pembayaran yang tersedia. Pesanan yang belum dilunasi akan ditahan sementara selama 15 menit sebelum dibatalkan otomatis oleh sistem. Durasi sewa per hari berlaku mulai pukul 05.00 WIB hingga 00.00 WIB. Pengembalian yang melebihi batas waktu wajib dikonfirmasi terlebih dahulu kepada pihak AM Rental paling lambat pukul 23.00 WIB. Keterlambatan pengembalian pada pukul 00.00 – 03.00 WIB dikenakan biaya tambahan sebesar 50% dari tarif sewa harian, dan keterlambatan melebihi pukul 03.00 WIB dikenakan biaya tambahan sebesar 100% (dihitung 1 hari sewa tambahan). Apabila keterlambatan mengakibatkan terganggunya jadwal sewa penyewa berikutnya, penyewa wajib memprioritaskan pengembalian sesegera mungkin dan bertanggung jawab atas konsekuensi operasional yang disepakati bersama
             </p>
           </section>
 
           <section className="space-y-1.5">
             <h3 className="font-display text-sm font-bold text-[#141517]">
-              02. Kerusakan &amp; Kehilangan Alat
+              02. Kerusakan &amp; Kehilangan
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              Selama alat berada di tangan penyewa, seluruh unit dan aksesorisnya menjadi tanggung jawab penuh penyewa. Jika terjadi kehilangan atau kerusakan di lokasi syuting, penyewa wajib mengganti biaya sesuai harga barang yang hilang atau rusak tersebut.
+              Selama perlengkapan digunakan oleh penyewa, seluruh unit beserta aksesorisnya menjadi tanggung jawab penuh penyewa. Untuk kerusakan yang masih dapat diperbaiki, perbaikan hanya boleh dilakukan di service center resmi atau vendor yang ditunjuk oleh AM Rental, dan seluruh biaya perbaikan menjadi tanggungan penyewa. Untuk kehilangan atau kerusakan berat yang tidak dapat diperbaiki, penyewa wajib mengganti unit dengan barang baru setara atau membayar biaya penggantian sesuai harga pasar terbaru (brand new), paling lambat 7 (tujuh) hari kalender sejak tanggal kerusakan. Apabila melewati batas waktu tersebut, tarif sewa harian dapat terus berjalan hingga penyelesaian tuntas.
             </p>
           </section>
 
@@ -96,7 +96,7 @@ export function TermsModal({
               03. Jam Layanan, Ambil Sendiri &amp; Ongkir Kurir
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              Gudang {storeSettings.houseName || STUDIO_ORIGIN.name} melayani pengambilan langsung &amp; pengantaran kurir setiap hari pukul 05.00 – 21.00 WIB, serta penjemputan pengembalian pukul 06.00 – 00.00 WIB. Layanan antar ke lokasi dan jemput pengembalian tersedia hingga radius maksimal {MAX_DELIVERY_DISTANCE_KM} km dari {storeSettings.address || STUDIO_ORIGIN.address} dengan tarif dasar {formatRupiah(DELIVERY_BASE_FEE_IDR)} + {formatRupiah(DELIVERY_PER_KM_FEE_IDR)}/km (minimal {formatRupiah(DELIVERY_MIN_FEE_IDR)}).
+              Gudang AM Rental melayani pengambilan langsung dan pengantaran kurir setiap hari pukul 05.00 – 21.00 WIB, serta penerimaan/penjemputan pengembalian pukul 06.00 – 00.00 WIB, seluruhnya berdasarkan janji temu minimal H-1. Layanan kurir internal AM Rental mencakup radius hingga 60 km dari Jl. Cemara Raya, Blok H, No. 159, Cipondoh, Tangerang, Banten, 15148 dengan tarif dasar Rp50.000 + Rp5.000/km (minimum Rp75.000), Pengiriman atau penjemputan di luar radius 60 km (hingga maksimal 150 km) dapat dilakukan melalui konfirmasi khusus atau menggunakan jasa ekspedisi/kurir pihak ketiga yang disetujui kedua belah pihak.
             </p>
           </section>
 
@@ -105,25 +105,25 @@ export function TermsModal({
               04. Cek Kondisi (QC) &amp; Kelengkapan Komponen
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              Semua perlengkapan akan dites fungsi (QC) bareng saat serah terima maupun saat pengembalian. Penyewa wajib memastikan unit beserta seluruh komponen pelengkapnya (seperti baterai, charger, kabel, dan case sesuai daftar checklist) kembali utuh, berfungsi normal, dan tidak ada yang tertinggal.
+              Seluruh unit dan aksesoris akan diperiksa serta diuji fungsi (quality control) bersama saat serah terima dan pengembalian sesuai daftar checklist (termasuk baterai, charger, kabel, dan hard case). Sebagai bukti bersama, AM Rental akan mendokumentasikan kondisi alat beserta nomor seri dalam bentuk foto/video dan mengirimkannya melalui WhatsApp kepada penyewa saat serah terima maupun pengembalian. Penyewa wajib melaporkan kendala teknis (jika ada) maksimal 2 (dua) jam setelah alat diterima; setelah melewati batas tersebut, alat dianggap diterima dalam kondisi baik dan berfungsi normal.
             </p>
           </section>
 
           <section className="space-y-1.5">
             <h3 className="font-display text-sm font-bold text-[#141517]">
-              05. Jaminan KTP Asli
+              05. Verifikasi Identitas &amp; Jaminan Penyewaan
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              PIC produksi atau kurir yang mengambil barang wajib menitipkan KTP asli yang masih berlaku sebagai jaminan saat serah terima. KTP akan kami simpan dengan aman dan langsung dikembalikan begitu alat lolos QC saat pengembalian.
+              PIC produksi yang mengambil barang wajib menitipkan KTP asli yang masih berlaku sebagai jaminan saat serah terima. KTP akan kami simpan dengan aman dan langsung dikembalikan begitu alat lolos QC saat pengembalian.
             </p>
           </section>
 
           <section className="space-y-1.5">
             <h3 className="font-display text-sm font-bold text-[#141517]">
-              06. Kebijakan Refund
+              06. Kebijakan Pembatalan, Perubahan Jadwal (Reschedule), &amp; Pengembalian Dana (Refund)
             </h3>
             <p className="text-xs sm:text-sm text-[#52545A]">
-              Pesanan yang sudah dibayar tidak bisa dibatalkan atau di-refund. Refund penuh hanya akan kami proses secara otomatis apabila perlengkapan yang sudah dipesan ternyata berhalangan atau tidak tersedia dari pihak kami (tentu dengan konfirmasi langsung ke penyewa terlebih dahulu).
+              Pesanan yang telah dibayar tidak dapat dibatalkan dan tidak dapat dikembalikan (non-refundable). Penyewa berhak mengajukan 1 (satu) kali perubahan jadwal (reschedule) tanpa biaya tambahan paling lambat H-3 sebelum tanggal sewa, dengan syarat ketersediaan alat pada tanggal pengganti masih tersedia. Pengembalian dana penuh (100%) akan diproses secara otomatis hanya apabila pesanan tidak dapat dipenuhi akibat kendala ketersediaan atau teknis dari pihak AM Rental, setelah konfirmasi langsung kepada penyewa.
             </p>
           </section>
         </div>
