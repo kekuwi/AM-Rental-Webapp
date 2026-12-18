@@ -4,8 +4,11 @@ import { resolvePgSslConfig, type QueryExecutor } from './db.ts';
 import {
   cancelBookingAtomic,
   createBookingAtomic,
+  deleteCoupon,
   getBootstrapData,
+  seedCoupons,
   updateBookingChecklistAtomic,
+  upsertCoupon,
 } from './repository.ts';
 import { ValidationError } from './validation.ts';
 import type { VerifiedAuthUser } from './auth.ts';
@@ -403,3 +406,71 @@ test('cancelBookingAtomic rejects non-owner and updateBookingChecklistAtomic adv
   assert.equal(res.status, 'checked_out');
   assert.ok(checkMock.queries.some((q) => q.text.includes('UPDATE availability_blocks SET status = $2')));
 });
+
+test('upsertCoupon cleans up legacy mismatched id/code rows while preserving usedCount, and deleteCoupon matches case-insensitively', async () => {
+  const upsertMock = createFakeExecutor((sql) => {
+    if (sql.includes('SELECT * FROM coupons')) {
+      return {
+        rows: [
+          {
+            id: 'legacy-uuid',
+            code: 'promo10',
+            title: 'Old Promo',
+            discount_type: 'percent',
+            discount_value: '10',
+            min_order_amount: '0',
+            usage_limit: 50,
+            used_count: 4,
+            is_active: true,
+          },
+        ],
+      };
+    }
+    return { rows: [] };
+  });
+
+  const saved = await upsertCoupon(upsertMock.exec, 'PROMO10', {
+    code: 'PROMO10',
+    title: 'Updated Promo',
+    discountType: 'percent',
+    discountValue: 15,
+    minOrderAmount: 500_000,
+    usageLimit: 50,
+    usedCount: 0,
+    isActive: true,
+  });
+  assert.equal(saved.id, 'PROMO10');
+  assert.equal(saved.usedCount, 4);
+  assert.ok(
+    upsertMock.queries.some(
+      (q) => q.text === 'DELETE FROM coupons WHERE id = $1' && q.params?.[0] === 'legacy-uuid',
+    ),
+  );
+  assert.ok(upsertMock.queries.some((q) => q.text.includes('INSERT INTO coupons')));
+
+  const seedMock = createFakeExecutor(() => ({ rows: [] }));
+  const seeded = await seedCoupons(seedMock.exec, [
+    {
+      code: 'AM20',
+      title: 'AM 20%',
+      discountType: 'percent',
+      discountValue: 20,
+      minOrderAmount: 1_000_000,
+      usageLimit: 10,
+      isActive: true,
+    },
+  ]);
+  assert.equal(seeded.length, 1);
+  assert.equal(seeded[0].code, 'AM20');
+
+  const delMock = createFakeExecutor(() => ({ rows: [] }));
+  await deleteCoupon(delMock.exec, 'koru10');
+  assert.deepEqual(delMock.queries[0]?.params, ['koru10', 'KORU10']);
+  assert.ok(delMock.queries[0]?.text.includes('UPPER(id) = $2 OR UPPER(code) = $2'));
+
+  await assert.rejects(
+    () => deleteCoupon(delMock.exec, '   '),
+    (err: unknown) => err instanceof ValidationError && err.statusCode === 400,
+  );
+});
+

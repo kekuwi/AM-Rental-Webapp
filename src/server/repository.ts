@@ -726,18 +726,22 @@ export async function upsertCouponRow(exec: QueryExecutor, coupon: CouponCode): 
 export async function seedCoupons(
   client: QueryExecutor,
   rawCoupons: unknown[],
-): Promise<number> {
+): Promise<CouponCode[]> {
   if (rawCoupons.length > 100) {
     throw new ValidationError('Maksimal 100 kupon promo per sinkronisasi.');
   }
   const existing = await listAllCoupons(client);
-  const working = new Map(existing.map((c) => [c.code, c]));
+  const working = new Map(existing.map((c) => [c.code.toUpperCase(), c]));
   for (const entry of rawCoupons) {
     const coupon = validateCouponPayload(entry, Array.from(working.values()));
-    working.set(coupon.code, coupon);
+    const prev = working.get(coupon.code.toUpperCase());
+    if (prev && prev.id !== coupon.code) {
+      await client.query('DELETE FROM coupons WHERE id = $1', [prev.id]);
+    }
+    working.set(coupon.code.toUpperCase(), coupon);
     await upsertCouponRow(client, coupon);
   }
-  return rawCoupons.length;
+  return Array.from(working.values()).sort((a, b) => a.code.localeCompare(b.code));
 }
 
 export async function upsertCoupon(
@@ -747,16 +751,28 @@ export async function upsertCoupon(
 ): Promise<CouponCode> {
   const existing = await listAllCoupons(client);
   const coupon = validateCouponPayload(raw, existing, paramId);
+  for (const prev of existing) {
+    if (
+      prev.id !== coupon.code &&
+      (prev.id.toUpperCase() === coupon.code || prev.code.toUpperCase() === coupon.code)
+    ) {
+      await client.query('DELETE FROM coupons WHERE id = $1', [prev.id]);
+    }
+  }
   await upsertCouponRow(client, coupon);
   return coupon;
 }
 
 export async function deleteCoupon(exec: QueryExecutor, couponId: string): Promise<void> {
-  const code = normalizeCouponCode(couponId);
-  if (!code) {
+  const trimmed = couponId.trim();
+  if (!trimmed || trimmed.length > 128) {
     throw new ValidationError('Kode promo tidak valid.');
   }
-  await exec.query('DELETE FROM coupons WHERE id = $1 OR code = $1', [code]);
+  const normalized = normalizeCouponCode(trimmed) || trimmed.toUpperCase();
+  await exec.query(
+    'DELETE FROM coupons WHERE id = $1 OR UPPER(id) = $2 OR UPPER(code) = $2',
+    [trimmed, normalized],
+  );
 }
 
 export async function upsertSettings(
@@ -902,7 +918,7 @@ export async function createBookingAtomic(
   if (input.couponCode) {
     const normalizedCode = normalizeCouponCode(input.couponCode);
     const couponRes = await client.query<SqlRow>(
-      'SELECT * FROM coupons WHERE code = $1 FOR UPDATE',
+      'SELECT * FROM coupons WHERE UPPER(code) = $1 FOR UPDATE',
       [normalizedCode],
     );
     if (couponRes.rows.length === 0) {
@@ -1202,7 +1218,7 @@ export async function getCouponByCode(
   code: string,
 ): Promise<CouponCode | null> {
   const res = await exec.query<SqlRow>(
-    'SELECT * FROM coupons WHERE code = $1 LIMIT 1',
+    'SELECT * FROM coupons WHERE UPPER(code) = $1 LIMIT 1',
     [normalizeCouponCode(code)],
   );
   return res.rows[0] ? mapCouponRow(res.rows[0]) : null;

@@ -275,6 +275,9 @@ export function AdminDashboardPage({
   const [pickerQty, setPickerQty] = useState('1');
   const [compLabelDraft, setCompLabelDraft] = useState('');
   const [compQtyDraft, setCompQtyDraft] = useState('1');
+  const [componentRowKeys, setComponentRowKeys] = useState<string[]>([]);
+  const nextComponentRowKeyRef = useRef(1);
+  const allocateComponentRowKey = () => `comp-row-${nextComponentRowKeyRef.current++}`;
   const [imageMode, setImageMode] = useState<ImageSourceMode>('upload');
   const [imageDrafts, setImageDrafts] = useState<{ url: string; upload: string }>({
     url: '',
@@ -303,6 +306,8 @@ export function AdminDashboardPage({
   const [couponSubmitError, setCouponSubmitError] = useState<string | null>(null);
   const [savingCoupon, setSavingCoupon] = useState(false);
   const [confirmDeleteCouponId, setConfirmDeleteCouponId] = useState<string | null>(null);
+  const [deletingCouponId, setDeletingCouponId] = useState<string | null>(null);
+  const [togglingCouponId, setTogglingCouponId] = useState<string | null>(null);
   const [copiedCouponCode, setCopiedCouponCode] = useState<string | null>(null);
 
   // Orders state
@@ -471,6 +476,7 @@ export function AdminDashboardPage({
     setPickerQty('1');
     setCompLabelDraft('');
     setCompQtyDraft('1');
+    setComponentRowKeys([]);
     setEquipFormOpen(true);
   };
 
@@ -514,6 +520,7 @@ export function AdminDashboardPage({
     setPickerQty('1');
     setCompLabelDraft('');
     setCompQtyDraft('1');
+    setComponentRowKeys((item.components ?? []).map(() => allocateComponentRowKey()));
     setEquipFormOpen(true);
   };
 
@@ -584,7 +591,9 @@ export function AdminDashboardPage({
       ...existing,
       { label, quantity: qty },
     ];
+    const nextRowKey = allocateComponentRowKey();
     setEquipValues((prev) => ({ ...prev, components: nextComponents }));
+    setComponentRowKeys((prev) => [...prev.slice(0, existing.length), nextRowKey]);
     setEquipErrors((prev) => {
       if (!prev.components) return prev;
       const copy = { ...prev };
@@ -753,6 +762,7 @@ export function AdminDashboardPage({
 
   const handleSubmitCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalFeedback(null);
     setLocalError(null);
     setCouponSubmitError(null);
     const validation = validateCouponForm(
@@ -775,6 +785,47 @@ export function AdminDashboardPage({
       setLocalError(msg);
     } finally {
       setSavingCoupon(false);
+    }
+  };
+
+  const handleDeleteCoupon = async (coupon: CouponCode) => {
+    setLocalFeedback(null);
+    setLocalError(null);
+    setDeletingCouponId(coupon.id);
+    try {
+      await onDeleteCoupon(coupon.id);
+      if (editingCouponCode === coupon.code) {
+        setCouponFormOpen(false);
+        setEditingCouponCode(null);
+      }
+    } catch (err) {
+      setLocalError(formatCatalogErrorMessage(err, 'Gagal menghapus kode promo.'));
+    } finally {
+      setDeletingCouponId(null);
+      setConfirmDeleteCouponId(null);
+    }
+  };
+
+  const handleToggleCouponActive = async (coupon: CouponCode) => {
+    setLocalFeedback(null);
+    setLocalError(null);
+    setTogglingCouponId(coupon.id);
+    try {
+      await onToggleCouponActive(coupon);
+    } catch (err) {
+      setLocalError(formatCatalogErrorMessage(err, 'Gagal mengubah status kode promo.'));
+    } finally {
+      setTogglingCouponId(null);
+    }
+  };
+
+  const handleSeedCloudCoupons = async () => {
+    setLocalFeedback(null);
+    setLocalError(null);
+    try {
+      await onSeedCloudCoupons();
+    } catch (err) {
+      setLocalError(formatCatalogErrorMessage(err, 'Gagal memuat kupon promo ke database cloud.'));
     }
   };
 
@@ -1865,14 +1916,14 @@ export function AdminDashboardPage({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {!useCloudCoupons && usingCloudCatalog && (
+                  {useCloudCoupons && couponList.length === 0 && (
                     <button
                       type="button"
                       disabled={isSyncingCatalog}
-                      onClick={() => void onSeedCloudCoupons()}
-                      className="px-3.5 py-2 text-xs font-medium border border-[#D8D8D4] bg-white text-[#141517] rounded-lg hover:bg-[#EFEFED] whitespace-nowrap"
+                      onClick={() => void handleSeedCloudCoupons()}
+                      className="px-3.5 py-2 text-xs font-medium border border-[#D8D8D4] bg-white text-[#141517] rounded-lg hover:bg-[#EFEFED] disabled:opacity-50 whitespace-nowrap"
                     >
-                      Muat Kupon ke Cloud
+                      Muat Kupon Contoh ke Cloud
                     </button>
                   )}
                   <button
@@ -1928,7 +1979,11 @@ export function AdminDashboardPage({
                       {filteredCoupons.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="py-10 text-center text-[#686A70]">
-                            Belum ada kode promo yang sesuai filter.
+                            {couponList.length === 0
+                              ? useCloudCoupons
+                                ? 'Belum ada kode promo di database cloud. Buat kupon baru atau muat kupon contoh.'
+                                : 'Belum ada kode promo. Klik "Buat Kupon Promo" untuk menambahkan.'
+                              : 'Belum ada kode promo yang sesuai filter.'}
                           </td>
                         </tr>
                       ) : (
@@ -2000,8 +2055,9 @@ export function AdminDashboardPage({
                               <td className="py-3 px-4 whitespace-nowrap">
                                 <button
                                   type="button"
-                                  onClick={() => void onToggleCouponActive(coupon)}
-                                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${
+                                  disabled={togglingCouponId === coupon.id}
+                                  onClick={() => void handleToggleCouponActive(coupon)}
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium border disabled:opacity-50 ${
                                     isExpired
                                       ? 'border-[#E2E2DF] bg-[#F7F7F5] text-[#686A70]'
                                       : coupon.isActive
@@ -2030,19 +2086,17 @@ export function AdminDashboardPage({
                                     <div className="inline-flex items-center gap-1">
                                       <button
                                         type="button"
-                                        onClick={() => {
-                                          void onDeleteCoupon(coupon.id).then(() =>
-                                            setConfirmDeleteCouponId(null),
-                                          );
-                                        }}
-                                        className="px-2.5 py-1.5 bg-[#B91C1C] text-white rounded-md"
+                                        disabled={deletingCouponId === coupon.id}
+                                        onClick={() => void handleDeleteCoupon(coupon)}
+                                        className="px-2.5 py-1.5 bg-[#B91C1C] text-white rounded-md disabled:opacity-50"
                                       >
-                                        Hapus
+                                        {deletingCouponId === coupon.id ? 'Menghapus...' : 'Hapus'}
                                       </button>
                                       <button
                                         type="button"
+                                        disabled={deletingCouponId === coupon.id}
                                         onClick={() => setConfirmDeleteCouponId(null)}
-                                        className="px-2 py-1.5 border border-[#D8D8D4] rounded-md"
+                                        className="px-2 py-1.5 border border-[#D8D8D4] rounded-md disabled:opacity-50"
                                       >
                                         Batal
                                       </button>
@@ -3046,14 +3100,14 @@ export function AdminDashboardPage({
                   <ul className="divide-y divide-[#EAEAE6] border border-[#E2E2DF] rounded-lg bg-white">
                     {(equipValues.components ?? []).map((comp, idx) => (
                       <li
-                        key={`${idx}-${comp.label}`}
+                        key={componentRowKeys[idx] ?? `comp-row-fallback-${idx}`}
                         className="px-2.5 py-2 flex items-center gap-2 text-xs"
                       >
                         <input
                           type="number"
                           min={1}
                           max={MAX_EQUIPMENT_COMPONENT_QTY}
-                          aria-label={`Jumlah ${comp.label}`}
+                          aria-label={`Jumlah ${comp.label.trim() || `komponen ${idx + 1}`}`}
                           value={comp.quantity}
                           onChange={(e) => {
                             const nextQty = Math.max(
@@ -3085,20 +3139,35 @@ export function AdminDashboardPage({
                                 entryIdx === idx ? { ...entry, label: nextLabel } : entry,
                               ),
                             }));
+                            setEquipErrors((prev) => {
+                              if (!prev.components) return prev;
+                              const copy = { ...prev };
+                              delete copy.components;
+                              return copy;
+                            });
                           }}
                           className="flex-1 h-7 px-2 text-xs bg-[#F7F7F5] border border-[#D8D8D4] rounded"
                         />
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
                             setEquipValues((prev) => ({
                               ...prev,
                               components: (prev.components ?? []).filter(
                                 (_, entryIdx) => entryIdx !== idx,
                               ),
-                            }))
-                          }
-                          aria-label={`Hapus komponen ${comp.label}`}
+                            }));
+                            setComponentRowKeys((prev) =>
+                              prev.filter((_, entryIdx) => entryIdx !== idx),
+                            );
+                            setEquipErrors((prev) => {
+                              if (!prev.components) return prev;
+                              const copy = { ...prev };
+                              delete copy.components;
+                              return copy;
+                            });
+                          }}
+                          aria-label={`Hapus komponen ${comp.label.trim() || idx + 1}`}
                           className="text-xs text-[#B91C1C] hover:underline px-1.5 shrink-0"
                         >
                           Hapus

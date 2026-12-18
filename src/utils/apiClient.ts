@@ -51,10 +51,12 @@ export async function apiRequest<T>(
     bodyPayload = JSON.stringify(options.body);
   }
 
+  const method = (options.method ?? 'GET').toUpperCase();
   const response = await fetch(path, {
-    method: options.method ?? 'GET',
+    method,
     headers,
     body: bodyPayload,
+    ...(method === 'GET' ? { cache: 'no-store' as const } : {}),
   });
 
   const text = await response.text();

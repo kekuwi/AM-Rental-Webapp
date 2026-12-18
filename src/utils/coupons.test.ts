@@ -5,7 +5,10 @@ import {
   evaluateCouponForSubtotal,
   normalizeCouponCode,
   normalizeLegacyStoreSettings,
+  removeCouponFromList,
+  resolveCouponStoreState,
   SEED_COUPONS,
+  upsertCouponInList,
   validateCouponForm,
   validateStoreSettings,
 } from './coupons.ts';
@@ -146,4 +149,70 @@ test('validateCouponForm and validateStoreSettings enforce schema bounds', () =>
   assert.equal(preservedCustom.houseName, 'AM Rental Cabang BSD');
   assert.equal(preservedCustom.address, 'Jl. Rawa Buntu No. 12, Tangerang Selatan');
 });
+
+test('resolveCouponStoreState keeps cloud authoritative even when empty and falls back locally only when unconfigured', () => {
+  const localOnly = resolveCouponStoreState({
+    databaseConfigured: false,
+    cloudCoupons: [],
+    localCoupons: SEED_COUPONS,
+  });
+  assert.equal(localOnly.useCloudCoupons, false);
+  assert.deepEqual(
+    localOnly.coupons.map((c) => c.code),
+    ['INDIE250K', 'KORU10'],
+  );
+
+  // Empty cloud table must NOT resurrect local seed coupons
+  const emptyCloud = resolveCouponStoreState({
+    databaseConfigured: true,
+    cloudCoupons: [],
+    localCoupons: SEED_COUPONS,
+  });
+  assert.equal(emptyCloud.useCloudCoupons, true);
+  assert.deepEqual(emptyCloud.coupons, []);
+
+  const customCloud = { ...SEED_COUPONS[0], id: 'AM20', code: 'AM20', title: 'AM 20%' };
+  const populatedCloud = resolveCouponStoreState({
+    databaseConfigured: true,
+    cloudCoupons: [SEED_COUPONS[1], customCloud],
+    localCoupons: SEED_COUPONS,
+  });
+  assert.equal(populatedCloud.useCloudCoupons, true);
+  assert.deepEqual(
+    populatedCloud.coupons.map((c) => c.code),
+    ['AM20', 'INDIE250K'],
+  );
+});
+
+test('upsertCouponInList and removeCouponFromList handle new entries, edits, and legacy casing/ids', () => {
+  const added = upsertCouponInList([], {
+    ...SEED_COUPONS[0],
+    id: 'am-20',
+    code: 'am-20',
+  });
+  assert.equal(added.length, 1);
+  assert.equal(added[0].id, 'AM-20');
+  assert.equal(added[0].code, 'AM-20');
+
+  const updated = upsertCouponInList(
+    [{ ...SEED_COUPONS[0], id: 'legacy-koru', code: 'koru10' }],
+    { ...SEED_COUPONS[0], id: 'KORU10', code: 'KORU10', discountValue: 15 },
+  );
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].id, 'KORU10');
+  assert.equal(updated[0].discountValue, 15);
+
+  const afterRemoveByCode = removeCouponFromList(SEED_COUPONS, 'koru10');
+  assert.deepEqual(
+    afterRemoveByCode.map((c) => c.code),
+    ['INDIE250K'],
+  );
+
+  const afterRemoveByLegacyId = removeCouponFromList(
+    [{ ...SEED_COUPONS[0], id: 'uuid-123', code: 'CUSTOM5' }],
+    'uuid-123',
+  );
+  assert.deepEqual(afterRemoveByLegacyId, []);
+});
+
 

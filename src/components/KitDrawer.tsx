@@ -571,7 +571,7 @@ export function KitDrawer({
                     >
                       Kode Kupon / Promo
                     </label>
-                    {activeCoupon && (
+                    {appliedCouponCode && (
                       <button
                         type="button"
                         onClick={handleClearCoupon}

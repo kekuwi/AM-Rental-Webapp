@@ -125,6 +125,60 @@ export function isValidCouponCodeString(code: unknown): code is string {
   return typeof code === 'string' && COUPON_CODE_RE.test(code);
 }
 
+export function resolveCouponStoreState(params: {
+  databaseConfigured: boolean;
+  cloudCoupons: CouponCode[];
+  localCoupons: CouponCode[];
+}): {
+  useCloudCoupons: boolean;
+  coupons: CouponCode[];
+} {
+  const useCloudCoupons = Boolean(params.databaseConfigured);
+  const source = useCloudCoupons ? params.cloudCoupons : params.localCoupons;
+  const coupons = [...source].sort((a, b) => a.code.localeCompare(b.code));
+  return { useCloudCoupons, coupons };
+}
+
+function couponMatchesIdentifier(coupon: CouponCode, rawIdentifier: string): boolean {
+  const trimmed = rawIdentifier.trim();
+  if (!trimmed) return false;
+  const upper = trimmed.toUpperCase();
+  const normalized = normalizeCouponCode(trimmed);
+  if (coupon.id === trimmed || coupon.id.trim().toUpperCase() === upper) return true;
+  if (coupon.code.trim().toUpperCase() === upper) return true;
+  if (normalized && normalizeCouponCode(coupon.code) === normalized) return true;
+  return false;
+}
+
+export function upsertCouponInList(list: CouponCode[], coupon: CouponCode): CouponCode[] {
+  const normalizedCode = normalizeCouponCode(coupon.code);
+  const normalized: CouponCode = {
+    ...coupon,
+    id: normalizedCode || coupon.id,
+    code: normalizedCode || coupon.code.trim().toUpperCase(),
+  };
+  let replaced = false;
+  const next: CouponCode[] = [];
+  for (const entry of list) {
+    if (couponMatchesIdentifier(entry, normalized.code) || couponMatchesIdentifier(entry, normalized.id)) {
+      if (!replaced) {
+        next.push(normalized);
+        replaced = true;
+      }
+      continue;
+    }
+    next.push(entry);
+  }
+  if (!replaced) {
+    next.push(normalized);
+  }
+  return next;
+}
+
+export function removeCouponFromList(list: CouponCode[], couponId: string): CouponCode[] {
+  return list.filter((entry) => !couponMatchesIdentifier(entry, couponId));
+}
+
 export function computeCouponDiscount(
   coupon: Pick<
     CouponCode,

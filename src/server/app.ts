@@ -48,7 +48,6 @@ import {
   getCouponByCode,
   getEquipmentRateById,
   getPaymentRecord,
-  hasAnyCoupons,
   reorderCategories,
   savePaymentRecord,
   seedCatalog,
@@ -258,11 +257,12 @@ async function verifyCouponDiscountForPayment(
         }
         return { ok: true, verifiedDiscount: expectedDiscount };
       }
-      if (isExistingCloudBooking || (await hasAnyCoupons(getPool()))) {
-        return { ok: false, reason: `Kode promo "${normalized}" tidak ditemukan.` };
-      }
+      return { ok: false, reason: `Kode promo "${normalized}" tidak ditemukan.` };
     } catch {
-      // Fall through to seed validation when DB is unreachable during local preview
+      return {
+        ok: false,
+        reason: 'Tidak dapat memverifikasi kode promo saat ini. Silakan coba lagi.',
+      };
     }
   }
 
@@ -587,8 +587,8 @@ export function createApiApp(): express.Express {
         return;
       }
       try {
-        const count = await withTransaction((client) => seedCoupons(client, coupons));
-        res.json({ ok: true, count });
+        const saved = await withTransaction((client) => seedCoupons(client, coupons));
+        res.json({ ok: true, count: saved.length, coupons: saved });
       } catch (err) {
         sendRouteError(res, err, 'Gagal menyinkronkan kupon promo.');
       }

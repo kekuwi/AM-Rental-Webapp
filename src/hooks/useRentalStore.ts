@@ -78,6 +78,9 @@ import {
   evaluateCouponForSubtotal,
   normalizeCouponCode,
   normalizeLegacyStoreSettings,
+  removeCouponFromList,
+  resolveCouponStoreState,
+  upsertCouponInList,
 } from '../utils/coupons';
 import {
   isValidDeliveryTimeWindow,
@@ -206,7 +209,6 @@ export function useRentalStore() {
   const [cloudBlocks, setCloudBlocks] = useState<AvailabilityBlock[]>([]);
   const [cloudBookings, setCloudBookings] = useState<BookingRecord[]>([]);
   const [cloudCoupons, setCloudCoupons] = useState<CouponCode[]>([]);
-  const [hasSeenCloudCoupons, setHasSeenCloudCoupons] = useState(false);
   const [cloudSettings, setCloudSettings] = useState<StoreSettings | null>(null);
   const [cloudLoaded, setCloudLoaded] = useState(false);
   const [hasSeenCloudCatalog, setHasSeenCloudCatalog] = useState(false);
@@ -257,6 +259,12 @@ export function useRentalStore() {
 
   const bootstrapSeqRef = useRef(0);
   const lastBootstrapAtRef = useRef(0);
+  const storageConfigRef = useRef<StorageConfig | null>(null);
+
+  const applyStorageConfig = useCallback((next: StorageConfig) => {
+    storageConfigRef.current = next;
+    setStorageConfig(next);
+  }, []);
 
   const isAdmin = isVerifiedHouseAdmin(user, ADMIN_EMAILS);
   const canEditCatalog = isAdmin;
@@ -338,7 +346,7 @@ export function useRentalStore() {
       if (seq !== bootstrapSeqRef.current) return;
 
       if (data.storage) {
-        setStorageConfig(data.storage);
+        applyStorageConfig(data.storage);
       }
 
       if (!data.configured) {
@@ -368,15 +376,22 @@ export function useRentalStore() {
       if (nextCategories.length > 0 || nextEquipment.length > 0) {
         setHasSeenCloudCatalog(true);
       }
-      if (nextCoupons.length > 0) {
-        setHasSeenCloudCoupons(true);
-      }
       setCloudLoaded(true);
     } catch {
       if (seq !== bootstrapSeqRef.current) return;
+      if (!storageConfigRef.current) {
+        try {
+          const status = await apiRequest<StorageConfig>('/api/storage/status');
+          if (seq === bootstrapSeqRef.current) {
+            applyStorageConfig(status);
+          }
+        } catch {
+          // Ignore storage status probe failure offline
+        }
+      }
       setCloudLoaded(true);
     }
-  }, []);
+  }, [applyStorageConfig]);
 
   // Initial load and reload on auth changes
   useEffect(() => {
@@ -419,14 +434,15 @@ export function useRentalStore() {
     [cloudEquipment.length, cloudCategories.length, hasSeenCloudCatalog],
   );
 
-  const useCloudCoupons =
-    Boolean(storageConfig?.databaseConfigured) &&
-    (cloudCoupons.length > 0 || hasSeenCloudCoupons);
-
-  const couponList = useMemo(() => {
-    const source = useCloudCoupons ? cloudCoupons : localCoupons;
-    return [...source].sort((a, b) => a.code.localeCompare(b.code));
-  }, [useCloudCoupons, cloudCoupons, localCoupons]);
+  const { useCloudCoupons, coupons: couponList } = useMemo(
+    () =>
+      resolveCouponStoreState({
+        databaseConfigured: Boolean(storageConfig?.databaseConfigured),
+        cloudCoupons,
+        localCoupons,
+      }),
+    [storageConfig?.databaseConfigured, cloudCoupons, localCoupons],
+  );
 
   const storeSettings = useMemo(
     () => (storageConfig?.databaseConfigured && cloudSettings ? cloudSettings : localSettings),
@@ -1036,38 +1052,52 @@ export function useRentalStore() {
     [upsertEquipment],
   );
 
+  const resolveDatabaseConfigured = useCallback(async (): Promise<boolean> => {
+    if (storageConfigRef.current !== null) {
+      return Boolean(storageConfigRef.current.databaseConfigured);
+    }
+    try {
+      const status = await apiRequest<StorageConfig>('/api/storage/status');
+      applyStorageConfig(status);
+      return Boolean(status.databaseConfigured);
+    } catch {
+      return false;
+    }
+  }, [applyStorageConfig]);
+
   const upsertCoupon = useCallback(
     async (coupon: CouponCode) => {
       if (!isAdmin) {
         throw new Error('Hanya Admin Rumah Sewa yang dapat mengelola kode promo.');
       }
+      const normalizedCode = normalizeCouponCode(coupon.code);
       const normalized: CouponCode = {
         ...coupon,
-        id: normalizeCouponCode(coupon.code),
-        code: normalizeCouponCode(coupon.code),
+        id: normalizedCode,
+        code: normalizedCode,
       };
 
-      if (usingCloudCatalog && storageConfig?.databaseConfigured) {
-        await apiRequest(`/api/admin/coupons/${encodeURIComponent(normalized.id)}`, {
-          method: 'PUT',
-          requireAuth: true,
-          body: normalized,
-        });
-        setHasSeenCloudCoupons(true);
+      const isCloud = await resolveDatabaseConfigured();
+      if (isCloud) {
+        const res = await apiRequest<{ coupon?: CouponCode }>(
+          `/api/admin/coupons/${encodeURIComponent(normalized.id)}`,
+          {
+            method: 'PUT',
+            requireAuth: true,
+            body: normalized,
+          },
+        );
+        const saved = res.coupon ?? normalized;
+        setCloudCoupons((prev) => upsertCouponInList(prev, saved));
         await fetchBootstrap({ force: true });
-        setActionBanner(`Kode promo ${normalized.code} berhasil disimpan ke database cloud.`);
+        setActionBanner(`Kode promo ${saved.code} berhasil disimpan ke database cloud.`);
         return;
       }
 
-      setLocalCoupons((prev) => {
-        const exists = prev.some((c) => c.id === normalized.id);
-        return exists
-          ? prev.map((c) => (c.id === normalized.id ? normalized : c))
-          : [...prev, normalized];
-      });
+      setLocalCoupons((prev) => upsertCouponInList(prev, normalized));
       setActionBanner(`Kode promo ${normalized.code} berhasil disimpan.`);
     },
-    [isAdmin, usingCloudCatalog, storageConfig?.databaseConfigured, fetchBootstrap],
+    [isAdmin, resolveDatabaseConfigured, fetchBootstrap],
   );
 
   const toggleCouponActive = useCallback(
@@ -1082,24 +1112,29 @@ export function useRentalStore() {
       if (!isAdmin) {
         throw new Error('Hanya Admin Rumah Sewa yang dapat menghapus kode promo.');
       }
-      if (usingCloudCatalog && storageConfig?.databaseConfigured) {
-        await apiRequest(`/api/admin/coupons/${encodeURIComponent(couponId)}`, {
+      const targetId = couponId.trim();
+      const isCloud = await resolveDatabaseConfigured();
+      if (isCloud) {
+        await apiRequest(`/api/admin/coupons/${encodeURIComponent(targetId)}`, {
           method: 'DELETE',
           requireAuth: true,
         });
+        setCloudCoupons((prev) => removeCouponFromList(prev, targetId));
+        setLocalCoupons((prev) => removeCouponFromList(prev, targetId));
         await fetchBootstrap({ force: true });
-        setActionBanner(`Kode promo ${couponId} telah dihapus.`);
+        setActionBanner(`Kode promo ${targetId} telah dihapus.`);
         return;
       }
-      setLocalCoupons((prev) => prev.filter((c) => c.id !== couponId));
-      setActionBanner(`Kode promo ${couponId} telah dihapus.`);
+      setLocalCoupons((prev) => removeCouponFromList(prev, targetId));
+      setActionBanner(`Kode promo ${targetId} telah dihapus.`);
     },
-    [isAdmin, usingCloudCatalog, storageConfig?.databaseConfigured, fetchBootstrap],
+    [isAdmin, resolveDatabaseConfigured, fetchBootstrap],
   );
 
   const seedCloudCoupons = useCallback(async () => {
     if (!isAdmin) return;
-    if (!storageConfig?.databaseConfigured) {
+    const isCloud = await resolveDatabaseConfigured();
+    if (!isCloud) {
       setActionBanner(
         'Database PostgreSQL belum terhubung. Hubungkan preset Postgres di Vercel Dashboard → Storage (POSTGRES_URL / DATABASE_URL) terlebih dahulu.',
       );
@@ -1108,18 +1143,20 @@ export function useRentalStore() {
     setIsSyncingCatalog(true);
     try {
       const source = localCoupons.length > 0 ? localCoupons : SEED_COUPONS;
-      await apiRequest('/api/admin/seed-coupons', {
+      const res = await apiRequest<{ coupons?: CouponCode[] }>('/api/admin/seed-coupons', {
         method: 'POST',
         requireAuth: true,
         body: { coupons: source },
       });
-      setHasSeenCloudCoupons(true);
+      if (Array.isArray(res.coupons)) {
+        setCloudCoupons(res.coupons);
+      }
       await fetchBootstrap({ force: true });
       setActionBanner('Daftar kupon promo disinkronkan ke database cloud.');
     } finally {
       setIsSyncingCatalog(false);
     }
-  }, [isAdmin, storageConfig?.databaseConfigured, localCoupons, fetchBootstrap]);
+  }, [isAdmin, resolveDatabaseConfigured, localCoupons, fetchBootstrap]);
 
   const saveStoreSettings = useCallback(
     async (nextSettings: StoreSettings) => {
