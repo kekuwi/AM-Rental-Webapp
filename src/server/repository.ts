@@ -170,6 +170,7 @@ export function mapSettingsRow(row: SqlRow): StoreSettings {
     address: typeof row.address === 'string' ? row.address : undefined,
     operatingHours: typeof row.operating_hours === 'string' ? row.operating_hours : undefined,
     supportEmail: typeof row.support_email === 'string' ? row.support_email : undefined,
+    whatsappNumber: typeof row.whatsapp_number === 'string' ? row.whatsapp_number : undefined,
     holdDurationMinutes: toOptionalNumber(row.hold_duration_minutes),
     maxRentalDays: toOptionalNumber(row.max_rental_days),
     coiNotice: typeof row.coi_notice === 'string' ? row.coi_notice : undefined,
@@ -781,14 +782,15 @@ export async function upsertSettings(
 ): Promise<StoreSettings> {
   await exec.query(
     `INSERT INTO store_settings (
-       id, house_name, address, operating_hours, support_email,
+       id, house_name, address, operating_hours, support_email, whatsapp_number,
        hold_duration_minutes, max_rental_days, coi_notice, updated_at
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
      ON CONFLICT (id) DO UPDATE SET
        house_name = EXCLUDED.house_name,
        address = EXCLUDED.address,
        operating_hours = EXCLUDED.operating_hours,
        support_email = EXCLUDED.support_email,
+       whatsapp_number = EXCLUDED.whatsapp_number,
        hold_duration_minutes = EXCLUDED.hold_duration_minutes,
        max_rental_days = EXCLUDED.max_rental_days,
        coi_notice = EXCLUDED.coi_notice,
@@ -799,6 +801,7 @@ export async function upsertSettings(
       settings.address,
       settings.operatingHours,
       settings.supportEmail,
+      settings.whatsappNumber ?? '',
       settings.holdDurationMinutes,
       settings.maxRentalDays,
       settings.coiNotice,

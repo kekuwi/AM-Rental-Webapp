@@ -84,6 +84,7 @@ import {
   validateStoreSettings,
   type CouponFormValues,
 } from '../utils/coupons';
+import { formatWhatsAppDisplay, normalizeWhatsAppNumber } from '../utils/whatsapp';
 import type { StorageConfig } from '../utils/apiClient';
 import { BookingDetailModal } from './BookingDetailModal';
 import { EquipmentArtwork } from './EquipmentArtwork';
@@ -96,6 +97,7 @@ export type AdminDashboardTab =
   | 'settings';
 
 interface AdminDashboardPageProps {
+  initialTab?: AdminDashboardTab;
   today: string;
   nowMs: number;
   user: User | null;
@@ -247,9 +249,10 @@ export function AdminDashboardPage({
   onCancelBooking,
   onUpdateBookingStatusAdmin,
   onSaveBookingChecklist,
+  initialTab = 'overview',
   onRefreshPaymentStatus,
 }: AdminDashboardPageProps) {
-  const [activeTab, setActiveTab] = useState<AdminDashboardTab>('overview');
+  const [activeTab, setActiveTab] = useState<AdminDashboardTab>(initialTab);
   const [localFeedback, setLocalFeedback] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -2457,6 +2460,43 @@ export function AdminDashboardPage({
                         </p>
                       )}
                     </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="settings-whatsapp-number"
+                      className="block text-xs font-medium text-[#52545A] mb-1"
+                    >
+                      Nomor WhatsApp Admin
+                    </label>
+                    <input
+                      id="settings-whatsapp-number"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="cth. 0812-3456-7890"
+                      value={effectiveSettings.whatsappNumber ?? ''}
+                      onChange={(e) => {
+                        setSettingsDirty(true);
+                        setSettingsForm({
+                          ...effectiveSettings,
+                          whatsappNumber: e.target.value,
+                        });
+                      }}
+                      className="w-full h-9 px-3 text-xs font-mono bg-[#F7F7F5] border border-[#D8D8D4] rounded-lg"
+                    />
+                    {settingsErrors.whatsappNumber ? (
+                      <p className="mt-1 text-xs text-[#B91C1C]">
+                        {settingsErrors.whatsappNumber}
+                      </p>
+                    ) : normalizeWhatsAppNumber(effectiveSettings.whatsappNumber) ? (
+                      <p className="mt-1 text-[11px] text-[#047857]">
+                        Aktif di bagian Kontak: {formatWhatsAppDisplay(effectiveSettings.whatsappNumber)}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[#686A70]">
+                        Isi nomor aktif untuk menampilkan tombol chat WhatsApp langsung di halaman utama.
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -118,11 +118,14 @@ CREATE TABLE IF NOT EXISTS store_settings (
   address TEXT NOT NULL,
   operating_hours TEXT NOT NULL,
   support_email TEXT NOT NULL,
+  whatsapp_number TEXT NOT NULL DEFAULT '',
   hold_duration_minutes INTEGER NOT NULL DEFAULT 10,
   max_rental_days INTEGER NOT NULL DEFAULT 60,
   coi_notice TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE store_settings ADD COLUMN IF NOT EXISTS whatsapp_number TEXT NOT NULL DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS payment_records (
   order_id TEXT PRIMARY KEY,

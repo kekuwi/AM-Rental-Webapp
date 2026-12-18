@@ -1163,12 +1163,16 @@ export function useRentalStore() {
       if (!isAdmin) {
         throw new Error('Hanya Admin Rumah Sewa yang dapat mengubah pengaturan toko.');
       }
-      if (usingCloudCatalog && storageConfig?.databaseConfigured) {
-        await apiRequest('/api/admin/settings', {
+      const isCloud = await resolveDatabaseConfigured();
+      if (isCloud) {
+        const res = await apiRequest<{ settings?: StoreSettings }>('/api/admin/settings', {
           method: 'PUT',
           requireAuth: true,
           body: nextSettings,
         });
+        if (res.settings) {
+          setCloudSettings(normalizeLegacyStoreSettings(res.settings));
+        }
         await fetchBootstrap({ force: true });
         setActionBanner('Pengaturan rumah sewa berhasil disimpan ke database cloud.');
         return;
@@ -1176,7 +1180,7 @@ export function useRentalStore() {
       setLocalSettings(nextSettings);
       setActionBanner('Pengaturan rumah sewa berhasil disimpan.');
     },
-    [isAdmin, usingCloudCatalog, storageConfig?.databaseConfigured, fetchBootstrap],
+    [isAdmin, resolveDatabaseConfigured, fetchBootstrap],
   );
 
   const createReservation = useCallback(

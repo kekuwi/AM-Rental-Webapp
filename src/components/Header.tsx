@@ -1,9 +1,9 @@
 import type { User } from 'firebase/auth';
 
 interface HeaderProps {
-  activeSection: 'catalog' | 'timeline' | 'bookings' | 'terms';
+  activeSection: 'catalog' | 'timeline' | 'bookings' | 'contact' | 'terms';
   activePage?: 'storefront' | 'admin';
-  onNavigate: (section: 'catalog' | 'timeline' | 'bookings' | 'terms') => void;
+  onNavigate: (section: 'catalog' | 'timeline' | 'bookings' | 'contact' | 'terms') => void;
   onOpenAdmin?: () => void;
   kitCount: number;
   onOpenKit: () => void;
@@ -25,10 +25,14 @@ export function Header({
   onSignIn,
   onSignOut,
 }: HeaderProps) {
-  const navItems: Array<{ id: 'catalog' | 'timeline' | 'bookings' | 'terms'; label: string }> = [
+  const navItems: Array<{
+    id: 'catalog' | 'timeline' | 'bookings' | 'contact' | 'terms';
+    label: string;
+  }> = [
     { id: 'catalog', label: 'Katalog' },
     { id: 'timeline', label: 'Ketersediaan' },
     { id: 'bookings', label: 'Pesanan' },
+    { id: 'contact', label: 'Kontak' },
     { id: 'terms', label: 'Syarat & Ketentuan' },
   ];
 

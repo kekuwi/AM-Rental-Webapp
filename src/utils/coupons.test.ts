@@ -123,12 +123,14 @@ test('validateCouponForm and validateStoreSettings enforce schema bounds', () =>
     address: 'Jl. Kemang Selatan No. 12',
     operatingHours: 'Sen–Sab 08:00–18:00 WIB',
     supportEmail: 'admin@korurental.id',
+    whatsappNumber: '+62 812-3456-7890',
     holdDurationMinutes: 15,
     maxRentalDays: 45,
     coiNotice: 'Wajib verifikasi KTP dan COI produksi.',
   });
   assert.equal(validSettings.valid, true);
   assert.equal(validSettings.settings?.holdDurationMinutes, 15);
+  assert.equal(validSettings.settings?.whatsappNumber, '6281234567890');
 
   const upgradedLegacy = normalizeLegacyStoreSettings({
     houseName: 'Koru Rental',

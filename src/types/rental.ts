@@ -160,6 +160,7 @@ export interface StoreSettings {
   address: string;
   operatingHours: string;
   supportEmail: string;
+  whatsappNumber?: string;
   holdDurationMinutes: number;
   maxRentalDays: number;
   coiNotice: string;

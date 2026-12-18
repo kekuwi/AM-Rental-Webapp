@@ -4,6 +4,7 @@ import type {
   StoreSettings,
 } from '../types/rental.ts';
 import { formatRupiah, isValidIsoDate } from './availability.ts';
+import { isValidWhatsAppInput, normalizeWhatsAppNumber } from './whatsapp.ts';
 
 export const COUPON_CODE_RE = /^[A-Z0-9_-]{3,24}$/;
 export const MIN_PAYABLE_TOTAL_IDR = 1000;
@@ -14,6 +15,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   address: 'Jl. Cemara Raya, Blok H, No.159, Cipondoh, Tangerang, Banten, 15148',
   operatingHours: 'Setiap Hari 05:00–21:00 WIB',
   supportEmail: 'kekuwi0910@gmail.com',
+  whatsappNumber: '',
   holdDurationMinutes: 10,
   maxRentalDays: 60,
   coiNotice:
@@ -68,12 +70,15 @@ export function normalizeLegacyStoreSettings(
     raw?.maxRentalDays ?? DEFAULT_STORE_SETTINGS.maxRentalDays,
   );
 
+  const whatsappNumber = normalizeWhatsAppNumber(raw?.whatsappNumber);
+
   return {
     id: 'store_config',
     houseName,
     address,
     operatingHours,
     supportEmail,
+    whatsappNumber,
     holdDurationMinutes:
       Number.isFinite(holdDurationMinutes) && holdDurationMinutes >= 5 && holdDurationMinutes <= 60
         ? holdDurationMinutes
@@ -408,6 +413,8 @@ export function validateStoreSettings(input: Partial<StoreSettings>): {
   const address = (input.address ?? '').trim();
   const operatingHours = (input.operatingHours ?? '').trim();
   const supportEmail = (input.supportEmail ?? '').trim();
+  const rawWhatsapp = typeof input.whatsappNumber === 'string' ? input.whatsappNumber.trim() : '';
+  const whatsappNumber = rawWhatsapp ? normalizeWhatsAppNumber(rawWhatsapp) : '';
   const holdDurationMinutes = Math.round(Number(input.holdDurationMinutes ?? 10));
   const maxRentalDays = Math.round(Number(input.maxRentalDays ?? 60));
   const coiNotice = (input.coiNotice ?? '').trim();
@@ -423,6 +430,10 @@ export function validateStoreSettings(input: Partial<StoreSettings>): {
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supportEmail) || supportEmail.length > 160) {
     errors.supportEmail = 'Masukkan email dukungan yang valid.';
+  }
+  if (!isValidWhatsAppInput(rawWhatsapp)) {
+    errors.whatsappNumber =
+      'Nomor WhatsApp tidak valid (gunakan 10–15 digit, cth. 0812-3456-7890 atau +6281234567890).';
   }
   if (!Number.isFinite(holdDurationMinutes) || holdDurationMinutes < 5 || holdDurationMinutes > 60) {
     errors.holdDurationMinutes = 'Durasi hold harus antara 5 hingga 60 menit.';
@@ -446,6 +457,7 @@ export function validateStoreSettings(input: Partial<StoreSettings>): {
       address,
       operatingHours,
       supportEmail,
+      whatsappNumber,
       holdDurationMinutes,
       maxRentalDays,
       coiNotice,

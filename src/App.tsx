@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AdminDashboardPage } from './components/AdminDashboardPage';
+import { AdminDashboardPage, type AdminDashboardTab } from './components/AdminDashboardPage';
 import { AvailabilityBar } from './components/AvailabilityBar';
 import { AvailabilityTimeline } from './components/AvailabilityTimeline';
 import { BookingsSection } from './components/BookingsSection';
+import { ContactSection } from './components/ContactSection';
 import { EquipmentCard } from './components/EquipmentCard';
 import { EquipmentDetailModal } from './components/EquipmentDetailModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -21,7 +22,7 @@ import {
 } from './utils/availability';
 import { isEquipmentRentable } from './utils/catalogEditor';
 
-type SectionId = 'catalog' | 'timeline' | 'bookings' | 'terms';
+type SectionId = 'catalog' | 'timeline' | 'bookings' | 'contact' | 'terms';
 type PageView = 'storefront' | 'admin';
 
 function resolveInitialPageView(): PageView {
@@ -34,6 +35,7 @@ function resolveInitialPageView(): PageView {
 function RentalWorkspace() {
   const store = useRentalStore();
   const [pageView, setPageView] = useState<PageView>(resolveInitialPageView);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminDashboardTab>('overview');
   const [activeSection, setActiveSection] = useState<SectionId>('catalog');
   const [category, setCategory] = useState<EquipmentCategory | 'all'>('all');
   const [hasUserSelectedCategory, setHasUserSelectedCategory] = useState(false);
@@ -171,7 +173,8 @@ function RentalWorkspace() {
     });
   }, [categoryEquipment, searchQuery, availableOnly, availabilityById]);
 
-  const openAdminPage = () => {
+  const openAdminPage = (tab: AdminDashboardTab = 'overview') => {
+    setAdminInitialTab(tab);
     setPageView('admin');
     if (typeof window !== 'undefined' && window.location.hash !== '#admin') {
       window.location.hash = '#admin';
@@ -212,6 +215,7 @@ function RentalWorkspace() {
   if (pageView === 'admin') {
     return (
       <AdminDashboardPage
+        initialTab={adminInitialTab}
         today={store.today}
         nowMs={store.nowMs}
         user={store.user}
@@ -278,7 +282,7 @@ function RentalWorkspace() {
         activeSection={activeSection}
         activePage={pageView}
         onNavigate={handleNavigate}
-        onOpenAdmin={openAdminPage}
+        onOpenAdmin={() => openAdminPage('overview')}
         kitCount={store.kitCount}
         onOpenKit={() => setKitOpen(true)}
         user={store.user}
@@ -294,6 +298,7 @@ function RentalWorkspace() {
             ['catalog', 'Katalog'],
             ['timeline', 'Ketersediaan'],
             ['bookings', 'Pesanan'],
+            ['contact', 'Kontak'],
             ['terms', 'Syarat'],
           ] as const
         ).map(([id, label]) => (
@@ -313,7 +318,7 @@ function RentalWorkspace() {
         {store.isAdmin && (
           <button
             type="button"
-            onClick={openAdminPage}
+            onClick={() => openAdminPage('overview')}
             className="px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]"
           >
             Dashboard Admin
@@ -523,6 +528,12 @@ function RentalWorkspace() {
           onUpdateEquipmentUnits={store.updateEquipmentUnits}
         />
       </main>
+
+      <ContactSection
+        storeSettings={store.storeSettings}
+        isAdmin={store.isAdmin}
+        onConfigureWhatsApp={() => openAdminPage('settings')}
+      />
 
       <RentalTermsSection storeSettings={store.storeSettings} />
 

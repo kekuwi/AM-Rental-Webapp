@@ -234,6 +234,7 @@ export function validateSettingsPayload(raw: unknown): StoreSettings {
     address: typeof rec.address === 'string' ? rec.address : '',
     operatingHours: typeof rec.operatingHours === 'string' ? rec.operatingHours : '',
     supportEmail: typeof rec.supportEmail === 'string' ? rec.supportEmail : '',
+    whatsappNumber: typeof rec.whatsappNumber === 'string' ? rec.whatsappNumber : '',
     holdDurationMinutes: Number(rec.holdDurationMinutes),
     maxRentalDays: Number(rec.maxRentalDays),
     coiNotice: typeof rec.coiNotice === 'string' ? rec.coiNotice : '',

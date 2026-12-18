@@ -151,18 +151,27 @@ test('validateCouponPayload preserves existing usedCount and rejects invalid dis
   );
 });
 
-test('validateSettingsPayload validates email and hold duration', () => {
+test('validateSettingsPayload validates email, whatsappNumber, and hold duration', () => {
   const ok = validateSettingsPayload({
     houseName: 'AM Rental',
     address: 'Jl. Cemara Raya No.159, Tangerang',
     operatingHours: '05:00-21:00 WIB',
     supportEmail: 'ops@example.com',
+    whatsappNumber: '0812-3456-7890',
     holdDurationMinutes: 10,
     maxRentalDays: 60,
     coiNotice: 'Wajib titip KTP asli.',
   });
   assert.equal(ok.id, 'store_config');
+  assert.equal(ok.whatsappNumber, '6281234567890');
 
+  const emptyWa = validateSettingsPayload({ ...ok, whatsappNumber: '' });
+  assert.equal(emptyWa.whatsappNumber, '');
+
+  assert.throws(
+    () => validateSettingsPayload({ ...ok, whatsappNumber: '12345' }),
+    ValidationError,
+  );
   assert.throws(
     () => validateSettingsPayload({ ...ok, supportEmail: 'not-an-email' }),
     ValidationError,
